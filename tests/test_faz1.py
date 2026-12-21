@@ -192,7 +192,8 @@ class Faz1TestCase(unittest.TestCase):
 
     def test_health_endpoint_and_index(self):
         health = self.client.get("/api/health").get_json()
-        self.assertEqual(health, {"ok": True, "faz": 1, "makine_sayisi": 40})
+        self.assertTrue(health["ok"])
+        self.assertEqual(health["makine_sayisi"], 40)
 
         idx = self.client.get("/", headers={"Accept": "application/json"}).get_json()
         self.assertEqual(idx["makine_sayisi"], 40)

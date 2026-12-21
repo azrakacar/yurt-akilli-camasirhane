@@ -13,7 +13,7 @@ auth_bp = Blueprint("auth", __name__)
 
 def wants_json():
     """İsteğin JSON yanıt bekleyip beklemediğini belirler."""
-    if request.is_json or request.path.startswith("/api/"):
+    if request.is_json or request.path.startswith("/api/") or request.path.startswith("/qr/"):
         return True
     accept = request.accept_mimetypes
     return accept.accept_json and not accept.accept_html
