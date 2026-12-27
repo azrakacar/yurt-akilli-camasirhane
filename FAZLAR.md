@@ -33,8 +33,8 @@
 - [x] `Faz 2.6` — Kural/sınır teyidi (`BEGIN IMMEDIATE`, aylık 4 / günlük 2 / 2 gün ara, 15 dk iptal, `ALLOW_PAST_BOOKING=False`).
 - [x] `Faz 2.7` — `docs/faz-2-randevu-kota-ve-15dk-kural.md` kodla senkronize edildi.
 - [x] `Faz 2.8` — `FAZLAR.md` güncellendi (Faz 1–2 `[x]`, ortak karar notları eklendi).
-- [ ] `Faz 2.9` — Commit & push (`feature/backend-db`).
-- [ ] `Faz 2.10` — Rabia (Frontend) ve Edanur (OpenCV/QR) için devir özeti teslimi.
+- [x] `Faz 2.9` — Commit & push (`feature/backend-db`, `b0918d6`).
+- [x] `Faz 2.10` — Rabia (Frontend) ve Edanur (OpenCV/QR) için devir özeti teslimi.
 
 ## Faz 3 — Frontend ve Arayüz (Rabia — `feature/frontend-ui`)
 
