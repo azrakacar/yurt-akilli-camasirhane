@@ -1,161 +1,435 @@
-import os
-import sqlite3
 from datetime import datetime
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
-from werkzeug.security import generate_password_hash, check_password_hash
+import hmac
+import io
+import os
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "bartin_ryp335_camasirhane_2026")
-DB_NAME = "camasirhane.db"
+from flask import (
+    Flask,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
 
-ZAMAN_DILIMLERI = ["09:00", "11:00", "13:00", "15:00", "17:00", "19:00", "21:00"]
+from auth import auth_bp, get_current_user, login_required, wants_json
+import config
+from db import get_db, init_db
+from services import (
+    gunluk_uygunluk_ve_yogunluk,
+    kamera_durumu_guncelle,
+    kullanici_kota_ozeti,
+    parse_randevu_id,
+    parse_tarih,
+    qr_icerigi_olustur,
+    randevu_iptal_et,
+    randevu_olustur,
+    randevu_qr_onayla,
+    suresi_dolan_randevulari_iptal_et,
+)
 
+try:
+    import qrcode
 
-def get_db():
-    conn = sqlite3.connect(DB_NAME, timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
-
-
-def init_db():
-    """1. Hafta Hedefi: Veritabanı tabloları, FK ilişkileri ve indekslerin oluşturulması."""
-    conn = get_db()
-    cur = conn.cursor()
-
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ad_soyad TEXT NOT NULL,
-            oda_no TEXT UNIQUE NOT NULL,
-            sifre_hash TEXT NOT NULL,
-            kayit_tarihi TEXT NOT NULL
-        );
-    """)
-
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS machines (
-            id INTEGER PRIMARY KEY,
-            ad TEXT NOT NULL,
-            kamera_durumu TEXT DEFAULT 'BOŞ'
-        );
-    """)
-
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS appointments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            machine_id INTEGER NOT NULL,
-            tarih TEXT NOT NULL,
-            saat TEXT NOT NULL,
-            durum TEXT DEFAULT 'BEKLİYOR',
-            olusturma_zamani TEXT NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY (machine_id) REFERENCES machines(id) ON DELETE CASCADE
-        );
-    """)
-
-    cur.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_active_slot
-        ON appointments (machine_id, tarih, saat)
-        WHERE durum IN ('BEKLİYOR', 'AKTİF (QR ONAYLI)');
-    """)
-
-    for m_id in range(1, 4):
-        cur.execute(
-            "INSERT OR IGNORE INTO machines (id, ad, kamera_durumu) VALUES (?, ?, 'BOŞ')",
-            (m_id, f"{m_id}. Çamaşır Makinesi")
-        )
-
-    conn.commit()
-    conn.close()
+    QR_AVAILABLE = True
+except ImportError:
+    QR_AVAILABLE = False
 
 
-@app.route("/")
-def index():
-    conn = get_db()
-    makineler = conn.execute("SELECT * FROM machines ORDER BY id ASC").fetchall()
-    kullanici = None
-    if "user_id" in session:
-        kullanici = conn.execute(
-            "SELECT id, ad_soyad, oda_no FROM users WHERE id = ?",
-            (session["user_id"],)
-        ).fetchone()
-    conn.close()
-
-    # 2. üye templates/index.html dosyasını hazırlayana kadar hızlı test için geçici yanıt
-    if not os.path.exists(os.path.join("templates", "index.html")):
-        durum_ozeti = " | ".join([f"{m['ad']}: {m['kamera_durumu']}" for m in makineler])
-        return f"<h3>Yurt Akıllı Çamaşırhane - 1. Hafta Backend Testi</h3><p>{durum_ozeti}</p>"
-
-    return render_template("index.html", makineler=makineler, kullanici=kullanici, zaman_dilimleri=ZAMAN_DILIMLERI)
+def _extract_payload():
+    if request.is_json:
+        return request.get_json(silent=True) or {}
+    return request.form
 
 
-@app.route("/kayit", methods=["POST"])
-def kayit():
-    ad_soyad = request.form.get("ad_soyad", "").strip()
-    oda_no = request.form.get("oda_no", "").strip()
-    sifre = request.form.get("sifre", "").strip()
+def _response_or_redirect(ok, mesaj, status_code, extra=None, redirect_kwargs=None, category=None):
+    if wants_json():
+        body = {"ok": ok}
+        if ok:
+            body["mesaj"] = mesaj
+        else:
+            body["hata"] = mesaj
+        if extra:
+            body.update(extra)
+        return jsonify(body), status_code
 
-    if not ad_soyad or not oda_no or len(sifre) < 4:
-        flash("Tüm alanları eksiksiz doldurun (Şifre en az 4 karakter).", "danger")
-        return redirect(url_for("index"))
+    flash(mesaj, category or ("success" if ok else "danger"))
+    return redirect(url_for("index", **(redirect_kwargs or {})))
 
-    conn = get_db()
+
+def _expire_and_commit(conn):
+    conn.execute("BEGIN IMMEDIATE;")
     try:
-        conn.execute(
-            "INSERT INTO users (ad_soyad, oda_no, sifre_hash, kayit_tarihi) VALUES (?, ?, ?, ?)",
-            (ad_soyad, oda_no, generate_password_hash(sifre), datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        suresi_dolan_randevulari_iptal_et(conn)
+        conn.execute("COMMIT;")
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK;")
+        raise
+
+
+def create_app(test_config=None):
+    """Flask uygulama fabrikası (Faz 1 + Faz 2 Backend)."""
+    app = Flask(__name__)
+    app.config.update(
+        SECRET_KEY=config.SECRET_KEY,
+        DB_NAME=config.DEFAULT_DB_PATH,
+        MACHINE_COUNT=config.MACHINE_COUNT,
+        SESSION_COOKIE_HTTPONLY=config.SESSION_COOKIE_HTTPONLY,
+        SESSION_COOKIE_SAMESITE=config.SESSION_COOKIE_SAMESITE,
+        ALLOW_PAST_BOOKING=config.ALLOW_PAST_BOOKING,
+        CAMERA_API_KEY=config.CAMERA_API_KEY,
+    )
+
+    if test_config:
+        app.config.update(test_config)
+
+    init_db(app.config["DB_NAME"], machine_count=app.config["MACHINE_COUNT"])
+    app.register_blueprint(auth_bp)
+
+    @app.route("/")
+    def index():
+        secili_tarih = request.args.get("tarih", datetime.now().strftime("%Y-%m-%d")).strip()
+        try:
+            parse_tarih(secili_tarih)
+        except ValueError:
+            secili_tarih = datetime.now().strftime("%Y-%m-%d")
+
+        conn = get_db(current_app.config["DB_NAME"])
+        try:
+            _expire_and_commit(conn)
+            uygunluk = gunluk_uygunluk_ve_yogunluk(conn, secili_tarih)
+            kullanici = get_current_user(conn)
+            randevularim = []
+            kota_ozeti = None
+            if kullanici:
+                randevularim = [
+                    dict(row)
+                    for row in conn.execute(
+                        """
+                        SELECT a.*, m.ad AS makine_adi
+                        FROM appointments a
+                        JOIN machines m ON a.machine_id = m.id
+                        WHERE a.user_id = ?
+                        ORDER BY a.id DESC
+                        """,
+                        (kullanici["id"],),
+                    ).fetchall()
+                ]
+                kota_ozeti = kullanici_kota_ozeti(conn, kullanici["id"], secili_tarih)
+        finally:
+            conn.close()
+
+        if wants_json():
+            return jsonify(
+                {
+                    "ok": True,
+                    "faz": 2,
+                    "makine_sayisi": uygunluk["makine_sayisi"],
+                    "giris_yapildi": kullanici is not None,
+                    "kullanici": kullanici,
+                    "kota": kota_ozeti,
+                    "yogunluk_ozeti": uygunluk["yogunluk_ozeti"],
+                }
+            )
+
+        template_path = os.path.join(app.root_path, "templates", "index.html")
+        if os.path.exists(template_path):
+            return render_template(
+                "index.html",
+                makineler=uygunluk["makineler"],
+                kullanici=kullanici,
+                zaman_dilimleri=uygunluk["zaman_dilimleri"],
+                randevularim=randevularim,
+                secili_tarih=secili_tarih,
+                dolu_slotlar=uygunluk["dolu_slotlar"],
+                saat_sayilari=uygunluk["saat_sayilari"],
+                yogunluk_ozeti=uygunluk["yogunluk_ozeti"],
+                kota_ozeti=kota_ozeti,
+            )
+
+        bos_sayisi = sum(1 for m in uygunluk["makineler"] if m["kamera_durumu"] == "BOŞ")
+        return (
+            "<h3>Yurt Akıllı Çamaşırhane - Faz 2 Backend</h3>"
+            f"<p>Toplam Makine: {uygunluk['makine_sayisi']} | BOŞ: {bos_sayisi}</p>"
+            f"<p>{uygunluk['yogunluk_ozeti']}</p>"
+            f"<p>Oturum: {kullanici['ad_soyad'] if kullanici else 'Misafir'}</p>"
         )
-        conn.commit()
-        flash("Kayıt başarılı, giriş yapabilirsiniz.", "success")
-    except sqlite3.IntegrityError:
-        flash("Bu oda numarası zaten kayıtlı.", "danger")
-    finally:
-        conn.close()
-    return redirect(url_for("index"))
+
+    @app.route("/api/health", methods=["GET"])
+    def api_health():
+        conn = get_db(current_app.config["DB_NAME"])
+        try:
+            makine_sayisi = conn.execute("SELECT COUNT(*) FROM machines").fetchone()[0]
+        finally:
+            conn.close()
+        return jsonify(
+            {
+                "ok": True,
+                "faz": 2,
+                "makine_sayisi": makine_sayisi,
+                "allow_past_booking": bool(current_app.config["ALLOW_PAST_BOOKING"]),
+            }
+        )
+
+    @app.route("/api/makineler", methods=["GET"])
+    def api_makineler():
+        conn = get_db(current_app.config["DB_NAME"])
+        try:
+            makineler = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT id, ad, kamera_durumu FROM machines ORDER BY id ASC"
+                ).fetchall()
+            ]
+        finally:
+            conn.close()
+        return jsonify({"ok": True, "makine_sayisi": len(makineler), "makineler": makineler})
+
+    @app.route("/api/makineler/<int:machine_id>", methods=["GET"])
+    def api_makine_detay(machine_id):
+        conn = get_db(current_app.config["DB_NAME"])
+        try:
+            makine = conn.execute(
+                "SELECT id, ad, kamera_durumu FROM machines WHERE id = ?",
+                (machine_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+        if makine is None:
+            return jsonify({"ok": False, "hata": "Makine bulunamadı."}), 404
+        return jsonify({"ok": True, "makine": dict(makine)})
+
+    @app.route("/api/dolu_saatler", methods=["GET"])
+    def api_dolu_saatler():
+        tarih_str = request.args.get("tarih", datetime.now().strftime("%Y-%m-%d")).strip()
+        saat_str = request.args.get("saat", "").strip() or None
+
+        try:
+            parse_tarih(tarih_str)
+        except ValueError:
+            return jsonify({"ok": False, "hata": "Geçersiz tarih formatı (YYYY-AA-GG)."}), 400
+
+        conn = get_db(current_app.config["DB_NAME"])
+        try:
+            _expire_and_commit(conn)
+            veri = gunluk_uygunluk_ve_yogunluk(conn, tarih_str, saat_str=saat_str)
+        except ValueError as exc:
+            return jsonify({"ok": False, "hata": str(exc)}), 400
+        finally:
+            conn.close()
+
+        return jsonify({"ok": True, **veri})
+
+    @app.route("/api/randevularim", methods=["GET"])
+    @login_required
+    def api_randevularim():
+        user_id = session["user_id"]
+        tarih_str = request.args.get("tarih", "").strip() or None
+        if tarih_str:
+            try:
+                parse_tarih(tarih_str)
+            except ValueError:
+                return jsonify({"ok": False, "hata": "Geçersiz tarih formatı (YYYY-AA-GG)."}), 400
+
+        conn = get_db(current_app.config["DB_NAME"])
+        try:
+            _expire_and_commit(conn)
+            randevular = [
+                {
+                    **dict(row),
+                    "qr_icerik": qr_icerigi_olustur(row),
+                }
+                for row in conn.execute(
+                    """
+                    SELECT a.id, a.user_id, a.machine_id, m.ad AS makine_adi,
+                           a.tarih, a.saat, a.durum, a.olusturma_zamani
+                    FROM appointments a
+                    JOIN machines m ON a.machine_id = m.id
+                    WHERE a.user_id = ?
+                    ORDER BY a.id DESC
+                    """,
+                    (user_id,),
+                ).fetchall()
+            ]
+            kota = kullanici_kota_ozeti(conn, user_id, tarih_str=tarih_str)
+        finally:
+            conn.close()
+
+        return jsonify({"ok": True, "randevular": randevular, "kota": kota})
+
+    @app.route("/randevu_al", methods=["POST"])
+    @login_required
+    def randevu_al():
+        veri = _extract_payload()
+        tarih_str = str(veri.get("tarih", "")).strip()
+        saat_str = str(veri.get("saat", "")).strip()
+
+        raw_machine = veri.get("machine_id", "")
+        try:
+            machine_id = int(raw_machine)
+        except (TypeError, ValueError):
+            return _response_or_redirect(False, "Geçersiz makine seçimi.", 400)
+
+        if not tarih_str or not saat_str:
+            return _response_or_redirect(False, "Lütfen makine, tarih ve saat dilimi seçin.", 400)
+
+        ok, mesaj, status_code, randevu = randevu_olustur(
+            db_path=current_app.config["DB_NAME"],
+            user_id=session["user_id"],
+            machine_id=machine_id,
+            tarih_str=tarih_str,
+            saat_str=saat_str,
+            allow_past=current_app.config["ALLOW_PAST_BOOKING"],
+        )
+        extra = {"randevu": randevu} if randevu else None
+        return _response_or_redirect(
+            ok,
+            mesaj,
+            status_code,
+            extra=extra,
+            redirect_kwargs={"tarih": tarih_str},
+        )
+
+    @app.route("/randevu_iptal/<int:randevu_id>", methods=["POST"])
+    @app.route("/randevu_iptal", methods=["POST"])
+    @login_required
+    def randevu_iptal(randevu_id=None):
+        if randevu_id is None:
+            veri = _extract_payload()
+            randevu_id = parse_randevu_id(veri.get("randevu_id"))
+
+        if randevu_id <= 0:
+            return _response_or_redirect(False, "Geçersiz randevu kimliği.", 400)
+
+        ok, mesaj, status_code = randevu_iptal_et(
+            db_path=current_app.config["DB_NAME"],
+            randevu_id=randevu_id,
+            user_id=session["user_id"],
+        )
+        return _response_or_redirect(ok, mesaj, status_code, category="info" if ok else "danger")
+
+    @app.route("/qr/<int:randevu_id>.png", methods=["GET"])
+    @login_required
+    def randevu_qr_gorsel(randevu_id):
+        if not QR_AVAILABLE:
+            return jsonify({"ok": False, "hata": "qrcode/Pillow paketi kurulu değil."}), 500
+
+        conn = get_db(current_app.config["DB_NAME"])
+        try:
+            _expire_and_commit(conn)
+            randevu = conn.execute(
+                "SELECT id, user_id, machine_id, tarih, saat, durum FROM appointments WHERE id = ?",
+                (randevu_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+        if not randevu:
+            return jsonify({"ok": False, "hata": "Randevu bulunamadı."}), 404
+
+        if randevu["user_id"] != session["user_id"]:
+            return jsonify({"ok": False, "hata": "Yetkisiz erişim."}), 403
+
+        img = qrcode.make(qr_icerigi_olustur(randevu))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        buf.seek(0)
+        return send_file(buf, mimetype="image/png")
+
+    @app.route("/qr_onayla", methods=["POST"])
+    @login_required
+    def qr_onayla():
+        veri = _extract_payload()
+        randevu_id = parse_randevu_id(veri.get("randevu_id"))
+        if randevu_id <= 0:
+            return _response_or_redirect(False, "Geçersiz randevu kimliği.", 400)
+
+        ok, mesaj, status_code, randevu = randevu_qr_onayla(
+            db_path=current_app.config["DB_NAME"],
+            randevu_id=randevu_id,
+            user_id=session["user_id"],
+        )
+        extra = {"randevu": randevu} if randevu else None
+        return _response_or_redirect(ok, mesaj, status_code, extra=extra)
+
+    @app.route("/kapi_qr_okut", methods=["GET", "POST"])
+    @login_required
+    def kapi_qr_okut():
+        veri = _extract_payload() if request.method == "POST" else {}
+        randevu_raw = (
+            request.args.get("randevu_id")
+            or request.args.get("qr")
+            or veri.get("randevu_id")
+            or veri.get("qr")
+        )
+        user_id = session["user_id"]
+
+        if randevu_raw:
+            randevu_id = parse_randevu_id(randevu_raw)
+        else:
+            conn = get_db(current_app.config["DB_NAME"])
+            try:
+                _expire_and_commit(conn)
+                aktif_bekleyen = conn.execute(
+                    """
+                    SELECT id FROM appointments
+                    WHERE user_id = ? AND durum = 'BEKLİYOR'
+                    ORDER BY id DESC LIMIT 1
+                    """,
+                    (user_id,),
+                ).fetchone()
+            finally:
+                conn.close()
+            randevu_id = aktif_bekleyen["id"] if aktif_bekleyen else 0
+
+        if randevu_id <= 0:
+            return _response_or_redirect(
+                False,
+                "Onaylanacak bekleyen randevu bulunamadı.",
+                404,
+                category="warning",
+            )
+
+        ok, mesaj, status_code, randevu = randevu_qr_onayla(
+            db_path=current_app.config["DB_NAME"],
+            randevu_id=randevu_id,
+            user_id=user_id,
+        )
+        extra = {"randevu": randevu} if randevu else None
+        return _response_or_redirect(ok, mesaj, status_code, extra=extra)
+
+    @app.route("/api/kamera_guncelle", methods=["POST"])
+    def kamera_guncelle():
+        beklenen_anahtar = current_app.config.get("CAMERA_API_KEY")
+        if beklenen_anahtar:
+            gelen_anahtar = request.headers.get("X-API-Key", "")
+            if not hmac.compare_digest(gelen_anahtar, beklenen_anahtar):
+                return jsonify({"ok": False, "hata": "Geçersiz veya eksik X-API-Key."}), 401
+
+        veri = request.get_json(silent=True) or {}
+        machine_id = veri.get("machine_id")
+        durum = veri.get("durum")
+
+        ok, mesaj, status_code, sonuc = kamera_durumu_guncelle(
+            db_path=current_app.config["DB_NAME"],
+            machine_id=machine_id,
+            durum=durum,
+        )
+        if not ok:
+            return jsonify({"ok": False, "hata": mesaj}), status_code
+        return jsonify({"ok": True, **sonuc}), status_code
+
+    return app
 
 
-@app.route("/giris", methods=["POST"])
-def giris():
-    oda_no = request.form.get("oda_no", "").strip()
-    sifre = request.form.get("sifre", "").strip()
-
-    conn = get_db()
-    user = conn.execute("SELECT * FROM users WHERE oda_no = ?", (oda_no,)).fetchone()
-    conn.close()
-
-    if user and check_password_hash(user["sifre_hash"], sifre):
-        session["user_id"] = user["id"]
-        flash(f"Hoş geldiniz, {user['ad_soyad']}.", "success")
-    else:
-        flash("Oda numarası veya şifre hatalı.", "danger")
-    return redirect(url_for("index"))
-
-
-@app.route("/cikis")
-def cikis():
-    session.clear()
-    return redirect(url_for("index"))
-
-
-@app.route("/api/kamera_guncelle", methods=["POST"])
-def kamera_guncelle():
-    """3. üyenin OpenCV testleri için 1. haftadan hazır API uç noktası."""
-    veri = request.get_json(silent=True) or {}
-    machine_id = veri.get("machine_id")
-    durum = veri.get("durum")
-
-    if machine_id not in [1, 2, 3] or durum not in ["BOŞ", "ÇALIŞIYOR"]:
-        return jsonify({"ok": False, "hata": "Geçersiz veri"}), 400
-
-    conn = get_db()
-    conn.execute("UPDATE machines SET kamera_durumu = ? WHERE id = ?", (durum, machine_id))
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True, "machine_id": machine_id, "yeni_durum": durum})
+app = create_app()
 
 
 if __name__ == "__main__":
-    init_db()
     app.run(host="0.0.0.0", port=5000, debug=True)
