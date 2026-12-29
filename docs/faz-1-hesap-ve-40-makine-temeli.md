@@ -6,6 +6,20 @@
 
 ---
 
+## Faz 1 To-Do Listesi
+
+> **Takip Kuralı:** Bir görev tamamlandığında bu dosyadaki ilgili satır `[x]` yapılır ve kısa kanıt notuyla commit'lenir.
+
+- [x] `db.py` bağlantılarında `PRAGMA foreign_keys = ON`, `busy_timeout = 10000` ve `isolation_level = None` kurulumu (`db.py`).
+- [x] `users`, `machines`, `appointments` tabloları, `CHECK` kısıtları ve `idx_active_slot` kısmi benzersiz indeksinin tanımlanması (`db.py`).
+- [x] 40 makinenin (`Makine #1` – `Makine #40`, `BOŞ`) `INSERT OR IGNORE` ile idempotent seed edilmesi (`db.py`, `test_40_machines_idempotent_seed` ok).
+- [x] Gerçek kullanıcı hesapları (`/kayit`, `/giris`, `/cikis`), `werkzeug.security` parola hashleme ve `session.clear()` fixation koruması (`auth.py`).
+- [x] `@login_required` dekoratörü ile korumalı endpoint ve sayfa kontrolü (`/api/ben`, `/panel`).
+- [x] Faz 1 birim testleri (`tests/test_faz1.py` — `6/6 OK`, `unittest discover -s tests -v`).
+- [x] Faz 1 commit'i (`2f6c515`) ve PR #1 ile `main` entegrasyonu (`c5b367a`).
+
+---
+
 ## 1. Yedek ve Dal Hatırlatması
 
 Çalışma öncesinde mevcut durumun korunması için aşağıdaki komutların çalıştırılması önerilir:

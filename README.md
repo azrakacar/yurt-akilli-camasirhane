@@ -11,14 +11,22 @@ RYP335 – Gönüllülük Çalışmaları dersi kapsamında geliştirilen **Flas
 | Faz | Kapsam | Sorumlu | Dal (Branch) | Durum |
 | --- | --- | --- | --- | --- |
 | **Faz 0** | İlk proje iskeleti, gereksinim analizi ve temel repo kurulumu | Tüm Ekip | `main` | Tamamlandı |
-| **Faz 1** | Gerçek kullanıcı hesapları, session güvenliği, FK şeması ve idempotent 40 makine temeli | Azra Kaçar (`25019909019`) | `feature/backend-db` | Tamamlandı (`[x]`) |
-| **Faz 2** | Randevu/iptal, gün-saat uygunluğu, kota, 15 dk iptal, QR ve kamera API kontratları | Azra Kaçar (`25019909019`) | `feature/backend-db` | Tamamlandı (`[x]`) |
-| **Faz 3** | HTML5 + Bootstrap 5 arayüz ekranları ve backend endpoint entegrasyonu | Rabia Sindirir (`25019909034`) | `feature/frontend-ui` | Devam ediyor (`[ ]`) |
-| **Faz 4** | Kapı QR üretim betiği (`kapi_qr_uret.py`) ve OpenCV hareket algılama / kamera entegrasyonu | Edanur İnan (`25019909018`) | `feature/opencv-qr` | Devam ediyor (`[ ]`) |
-| **Faz 5** | Dalların entegrasyonu, uçtan uca sistem ve sözleşme testleri | Tüm Ekip | `main` (PR sonrası) | Bekliyor (`[ ]`) |
-| **Faz 6** | Rapor, mockup, ER diyagramı (Şekil 2–4) güncellemeleri ve final sunum | Tüm Ekip | `main` | 4. haftada toplu güncellenecek (`[ ]`) |
+| **Faz 1** | Gerçek kullanıcı hesapları, session güvenliği, FK şeması ve idempotent 40 makine temeli | Azra Kaçar (`25019909019`) | `feature/backend-db` | Tamamlandı (PR #1 ile `main`'de) |
+| **Faz 2** | Randevu/iptal, gün-saat uygunluğu, kota, 15 dk iptal, QR ve kamera API kontratları | Azra Kaçar (`25019909019`) | `feature/backend-db` | Tamamlandı (PR #1 ile `main`'de) |
+| **Faz 3** | HTML5 + Bootstrap 5 arayüz ekranları ve backend endpoint entegrasyonu | Rabia Sindirir (`25019909034`) | `feature/frontend-ui` | Devam ediyor |
+| **Faz 4** | Kapı QR üretim betiği (`kapi_qr_uret.py`) ve OpenCV hareket algılama / kamera entegrasyonu | Edanur İnan (`25019909018`) | `feature/opencv-qr` | Devam ediyor |
+| **Faz 5** | Dalların entegrasyonu, uçtan uca sistem ve sözleşme testleri | Tüm Ekip | `main` (PR sonrası) | Bekliyor |
+| **Faz 6** | Rapor, mockup, ER diyagramı (Şekil 2–4) güncellemeleri ve final sunum | Tüm Ekip | `main` | 4. haftada toplu güncellenecek |
 
-Ayrıntılı takip için bkz. [`FAZLAR.md`](FAZLAR.md), [`docs/faz-1-hesap-ve-40-makine-temeli.md`](docs/faz-1-hesap-ve-40-makine-temeli.md) ve [`docs/faz-2-randevu-kota-ve-15dk-kural.md`](docs/faz-2-randevu-kota-ve-15dk-kural.md).
+## Faz Dokümanları ve To-Do Takibi
+
+Tikli to-do listeleri yalnızca `docs/` altındaki faz dosyalarında tutulur:
+
+- [`docs/faz-1-hesap-ve-40-makine-temeli.md`](docs/faz-1-hesap-ve-40-makine-temeli.md)
+- [`docs/faz-2-randevu-kota-ve-15dk-kural.md`](docs/faz-2-randevu-kota-ve-15dk-kural.md)
+- [`docs/faz-3-frontend-arayuz.md`](docs/faz-3-frontend-arayuz.md)
+- [`docs/faz-4-opencv-ve-kapi-qr.md`](docs/faz-4-opencv-ve-kapi-qr.md)
+- [`docs/faz-5-entegrasyon-ve-final-rapor.md`](docs/faz-5-entegrasyon-ve-final-rapor.md)
 
 ---
 
