@@ -31,6 +31,8 @@ DAILY_LIMIT = 2
 MONTHLY_LIMIT = 4
 MIN_DAYS_BETWEEN_DATES = 2
 CHECKIN_TIMEOUT_MINUTES = 15
+# QR onayı randevu saatinden kaç dakika önce açılır (sunumda ortam değişkeniyle artırılabilir)
+QR_ERKEN_DAKIKA = int(os.environ.get("QR_ERKEN_DAKIKA", "15"))
 
 VALID_APPOINTMENT_STATUSES = (
     "BEKLİYOR",

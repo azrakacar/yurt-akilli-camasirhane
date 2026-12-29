@@ -8,6 +8,7 @@ from config import (
     DAILY_LIMIT,
     MIN_DAYS_BETWEEN_DATES,
     MONTHLY_LIMIT,
+    QR_ERKEN_DAKIKA,
     QUOTA_COUNTED_STATUSES,
     VALID_MACHINE_STATUSES,
     ZAMAN_DILIMLERI,
@@ -79,13 +80,13 @@ def zaman_uygun_mu(tarih_str, saat_str, now=None, allow_past=None):
 
 
 def suresi_dolan_randevulari_iptal_et(conn, now=None, timeout_minutes=CHECKIN_TIMEOUT_MINUTES):
-    """Oluşturulmasından timeout_minutes geçen BEKLİYOR randevularını iptal eder."""
-    sinir_zaman = (_now(now) - timedelta(minutes=timeout_minutes)).strftime(DATETIME_FMT)
+    """Randevu saatinin üzerinden timeout_minutes geçen BEKLİYOR randevularını iptal eder."""
+    sinir_zaman = (_now(now) - timedelta(minutes=timeout_minutes)).strftime("%Y-%m-%d %H:%M")
     cur = conn.execute(
         """
         UPDATE appointments
         SET durum = 'İPTAL (SÜRE DOLDU)'
-        WHERE durum = 'BEKLİYOR' AND olusturma_zamani <= ?
+        WHERE durum = 'BEKLİYOR' AND tarih || ' ' || saat <= ?
         """,
         (sinir_zaman,),
     )
@@ -219,7 +220,7 @@ def randevu_olustur(db_path, user_id, machine_id, tarih_str, saat_str, now=None,
         sonuc["qr_icerik"] = qr_icerigi_olustur(sonuc)
         return (
             True,
-            f"Randevunuz oluşturuldu. {CHECKIN_TIMEOUT_MINUTES} dakika içinde QR check-in yapmalısınız.",
+            f"Randevunuz oluşturuldu. Saat {saat_str} itibarıyla {CHECKIN_TIMEOUT_MINUTES} dakika içinde QR okutmazsanız iptal olur.",
             201,
             sonuc,
         )
@@ -277,7 +278,7 @@ def randevu_iptal_et(db_path, randevu_id, user_id, now=None):
         conn.close()
 
 
-def randevu_qr_onayla(db_path, randevu_id, user_id, now=None):
+def randevu_qr_onayla(db_path, randevu_id, user_id, now=None, erken_dakika=QR_ERKEN_DAKIKA):
     """Sahiplik ve 15 dk kuralını denetleyerek BEKLİYOR randevuyu AKTİF (QR ONAYLI) yapar."""
     conn = get_db(db_path)
     try:
@@ -305,6 +306,17 @@ def randevu_qr_onayla(db_path, randevu_id, user_id, now=None):
             return (
                 False,
                 f"Randevu durumu '{randevu['durum']}' olduğu için QR check-in yapılamaz.",
+                409,
+                dict(randevu),
+            )
+
+        randevu_zamani = datetime.strptime(f"{randevu['tarih']} {randevu['saat']}", "%Y-%m-%d %H:%M")
+        acilis = randevu_zamani - timedelta(minutes=erken_dakika)
+        if _now(now) < acilis:
+            conn.execute("ROLLBACK;")
+            return (
+                False,
+                f"QR onayı henüz açılmadı. {acilis:%d.%m.%Y %H:%M} itibarıyla okutabilirsiniz.",
                 409,
                 dict(randevu),
             )

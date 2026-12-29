@@ -31,6 +31,7 @@ from services import (
     randevu_qr_onayla,
     suresi_dolan_randevulari_iptal_et,
 )
+from yonetici import yonetici_bp
 
 try:
     import qrcode
@@ -83,6 +84,7 @@ def create_app(test_config=None):
         SESSION_COOKIE_SAMESITE=config.SESSION_COOKIE_SAMESITE,
         ALLOW_PAST_BOOKING=config.ALLOW_PAST_BOOKING,
         CAMERA_API_KEY=config.CAMERA_API_KEY,
+        QR_ERKEN_DAKIKA=config.QR_ERKEN_DAKIKA,
     )
 
     if test_config:
@@ -90,6 +92,7 @@ def create_app(test_config=None):
 
     init_db(app.config["DB_NAME"], machine_count=app.config["MACHINE_COUNT"])
     app.register_blueprint(auth_bp)
+    app.register_blueprint(yonetici_bp)
 
     @app.route("/")
     def index():
@@ -354,6 +357,7 @@ def create_app(test_config=None):
             db_path=current_app.config["DB_NAME"],
             randevu_id=randevu_id,
             user_id=session["user_id"],
+            erken_dakika=current_app.config["QR_ERKEN_DAKIKA"],
         )
         extra = {"randevu": randevu} if randevu else None
         return _response_or_redirect(ok, mesaj, status_code, extra=extra)
@@ -380,7 +384,7 @@ def create_app(test_config=None):
                     """
                     SELECT id FROM appointments
                     WHERE user_id = ? AND durum = 'BEKLİYOR'
-                    ORDER BY id DESC LIMIT 1
+                    ORDER BY tarih, saat, id LIMIT 1
                     """,
                     (user_id,),
                 ).fetchone()
@@ -400,6 +404,7 @@ def create_app(test_config=None):
             db_path=current_app.config["DB_NAME"],
             randevu_id=randevu_id,
             user_id=user_id,
+            erken_dakika=current_app.config["QR_ERKEN_DAKIKA"],
         )
         extra = {"randevu": randevu} if randevu else None
         return _response_or_redirect(ok, mesaj, status_code, extra=extra)
