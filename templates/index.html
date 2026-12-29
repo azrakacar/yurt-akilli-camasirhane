@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Yurt Akıllı Çamaşırhane</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='arayuz.css') }}">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-ev" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></symbol>
+  <symbol id="i-takvim" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-makine" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM5 7h14M8 5h.01"/><circle cx="12" cy="14" r="4"/></symbol>
+  <symbol id="i-kisi" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+  <symbol id="i-kalkan" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6zM9 12l2 2 4-4"/></symbol>
+</svg>
+
+{% with mesajlar = get_flashed_messages(with_categories=true) %}
+<div class="mesajlar">
+  {% for tur, mesaj in mesajlar %}<p class="mesaj {{ tur }}" role="status">{{ mesaj }}</p>{% endfor %}
+</div>
+{% endwith %}
+
+{% if not kullanici %}
+<main class="giris">
+  <div class="logo"><svg><use href="#i-makine"/></svg></div>
+  <h1>Yurt Çamaşırhane</h1>
+  <p class="soluk">Sıra beklemeden makineni ayırt</p>
+
+  <div id="ekran-rol" class="roller">
+    <button type="button" class="kart rol" data-ekran="ogrenci">
+      <svg><use href="#i-kisi"/></svg>
+      <span><strong>Öğrenci girişi</strong><small>Randevu al, makineleri gör</small></span>
+    </button>
+    <button type="button" class="kart rol" data-ekran="yonetici">
+      <svg><use href="#i-kalkan"/></svg>
+      <span><strong>Yönetici girişi</strong><small>Randevuları ve makineleri izle</small></span>
+    </button>
+  </div>
+
+  <div id="ekran-ogrenci" hidden>
+    <button type="button" class="geri" data-ekran="rol">‹ Geri</button>
+    <div class="secici" role="group" aria-label="Giriş veya kayıt">
+      <button type="button" data-form="giris" aria-pressed="true">Giriş yap</button>
+      <button type="button" data-form="kayit" aria-pressed="false">Kayıt ol</button>
+    </div>
+
+    <form id="form-giris" class="kart" action="{{ url_for('auth.giris') }}" method="post">
+      <label>Oda numarası<input name="oda_no" autocomplete="username" required></label>
+      <label>Şifre<input name="sifre" type="password" autocomplete="current-password" required></label>
+      <button class="ana">Giriş yap</button>
+    </form>
+
+    <form id="form-kayit" class="kart" action="{{ url_for('auth.kayit') }}" method="post" hidden>
+      <label>Ad soyad<input name="ad_soyad" autocomplete="name" required></label>
+      <label>Oda numarası<input name="oda_no" autocomplete="username" required></label>
+      <label>Şifre<input name="sifre" type="password" minlength="4" autocomplete="new-password" required>
+        <small>En az 4 karakter</small></label>
+      <button class="ana">Kayıt ol</button>
+    </form>
+  </div>
+
+  <div id="ekran-yonetici" hidden>
+    <button type="button" class="geri" data-ekran="rol">‹ Geri</button>
+    <form id="form-yonetici" class="kart" action="{{ url_for('yonetici.giris') }}" method="post">
+      <label>Yönetici şifresi<input name="sifre" type="password" autocomplete="off" required></label>
+      <button class="ana">Yönetici olarak gir</button>
+    </form>
+  </div>
+</main>
+
+{% else %}
+<header class="ust">
+  <div>
+    <h1>Merhaba, {{ kullanici.ad_soyad.split()[0] }}</h1>
+    <p class="soluk">Oda {{ kullanici.oda_no }}</p>
+  </div>
+</header>
+
+<main class="uygulama" data-qr-erken="{{ config.QR_ERKEN_DAKIKA }}">
+  <section id="sekme-ana">
+    <div id="aktif-randevu"></div>
+    <div class="ikili">
+      <button class="kart ozet" data-git="makineler">
+        <span class="soluk">Şu an boş makine</span><strong id="ozet-bos">–</strong>
+        <span class="soluk" id="ozet-calisan"></span>
+      </button>
+      <button class="kart ozet" data-git="hesap">
+        <span class="soluk">Bu ay kalan hakkın</span><strong id="ozet-kota">–</strong>
+        <span class="soluk" id="ozet-gunluk"></span>
+      </button>
+    </div>
+    <div class="kart"><h2>Bugünün yoğunluğu</h2><div id="yogunluk" class="yogunluk"></div></div>
+  </section>
+
+  <section id="sekme-randevu" hidden>
+    <h2>1. Gün seç</h2><div id="gunler" class="gunler"></div>
+    <h2>2. Saat seç</h2><div id="saatler" class="saatler"></div>
+    <div id="makine-secimi" hidden><h2>3. Makine seç</h2><div id="secim-izgarasi" class="izgara"></div></div>
+    <div class="onay"><button id="randevu-al" class="ana" disabled>Gün, saat ve makine seç</button></div>
+  </section>
+
+  <section id="sekme-makineler" hidden>
+    <div class="baslik-satiri"><h2>Canlı makine durumu</h2><span class="soluk" id="son-guncelleme"></span></div>
+    <div class="secici" id="makine-filtre" role="group" aria-label="Makine filtresi">
+      <button type="button" data-filtre="" aria-pressed="true">Tümü</button>
+      <button type="button" data-filtre="BOŞ" aria-pressed="false">Boş</button>
+      <button type="button" data-filtre="ÇALIŞIYOR" aria-pressed="false">Çalışıyor</button>
+    </div>
+    <div id="makine-izgarasi" class="izgara"></div>
+  </section>
+
+  <section id="sekme-hesap" hidden>
+    <div class="kart">
+      <h2>{{ kullanici.ad_soyad }}</h2>
+      <p class="soluk">Oda {{ kullanici.oda_no }}</p>
+      <div class="cubuk"><span id="kota-cubugu"></span></div>
+      <p id="kota-metni"></p>
+      <ul class="kurallar" id="kurallar"></ul>
+    </div>
+    <h2>Randevularım</h2>
+    <div id="gecmis"></div>
+    <form action="{{ url_for('auth.cikis') }}" method="post"><button class="ikincil genis">Çıkış yap</button></form>
+  </section>
+</main>
+
+<nav class="alt" aria-label="Ana menü">
+  <button data-sekme="ana" aria-current="page"><svg><use href="#i-ev"/></svg>Ana sayfa</button>
+  <button data-sekme="randevu"><svg><use href="#i-takvim"/></svg>Randevu al</button>
+  <button data-sekme="makineler"><svg><use href="#i-makine"/></svg>Makineler</button>
+  <button data-sekme="hesap"><svg><use href="#i-kisi"/></svg>Hesabım</button>
+</nav>
+
+<dialog id="qr-penceresi">
+  <h2>Randevu QR kodun</h2>
+  <img id="qr-gorsel" alt="Randevu QR kodu" width="240" height="240">
+  <p id="qr-bilgi" class="soluk"></p>
+  <button class="ikincil genis" data-kapat>Kapat</button>
+</dialog>
+<dialog id="iptal-penceresi">
+  <h2>Randevu iptal edilsin mi?</h2>
+  <p id="iptal-bilgi" class="soluk"></p>
+  <button class="ana" id="iptal-onayla">Randevuyu iptal et</button>
+  <button class="ikincil genis" data-kapat>Vazgeç</button>
+</dialog>
+{% endif %}
+<script src="{{ url_for('static', filename='arayuz.js') }}"></script>
+</body>
+</html>
