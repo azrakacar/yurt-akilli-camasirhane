@@ -8,6 +8,24 @@ from werkzeug.security import check_password_hash
 from app import create_app
 from db import get_db, init_db
 
+# Oda numarasının benzersiz olduğu 30.12.2026 öncesi tablo yapısı
+ESKI_SEMA = """
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ad_soyad TEXT NOT NULL,
+    oda_no TEXT UNIQUE NOT NULL, sifre_hash TEXT NOT NULL, kayit_tarihi TEXT NOT NULL
+);
+CREATE TABLE machines (id INTEGER PRIMARY KEY, ad TEXT NOT NULL, kamera_durumu TEXT NOT NULL DEFAULT 'BOŞ');
+CREATE TABLE appointments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, machine_id INTEGER NOT NULL,
+    tarih TEXT NOT NULL, saat TEXT NOT NULL, durum TEXT NOT NULL DEFAULT 'BEKLİYOR', olusturma_zamani TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (machine_id) REFERENCES machines(id) ON DELETE CASCADE
+);
+INSERT INTO users VALUES (7, 'Ayşe Yılmaz', '304', 'hash', '2026-12-29 10:00:00');
+INSERT INTO machines (id, ad) VALUES (5, 'Makine #5');
+INSERT INTO appointments VALUES (3, 7, 5, '2026-12-31', '11:00', 'BEKLİYOR', '2026-12-29 10:00:00');
+"""
+
 
 class Faz1TestCase(unittest.TestCase):
     def setUp(self):
@@ -123,10 +141,10 @@ class Faz1TestCase(unittest.TestCase):
         self.assertTrue(payload["ok"])
         self.assertNotIn("sifre_hash", payload["kullanici"])
 
-        # Mükerrer oda no -> 409
+        # Aynı odada aynı ad -> 409
         dup_resp = self.client.post(
             "/kayit",
-            json={"ad_soyad": "Başka Öğrenci", "oda_no": "304", "sifre": "5678"},
+            json={"ad_soyad": "AZRA  KACAR", "oda_no": "304", "sifre": "5678"},
         )
         self.assertEqual(dup_resp.status_code, 409)
 
@@ -156,7 +174,7 @@ class Faz1TestCase(unittest.TestCase):
         # Yanlış şifre -> 401
         wrong = self.client.post(
             "/giris",
-            json={"oda_no": "304", "sifre": "yanlis"},
+            json={"ad_soyad": "Azra Kaçar", "oda_no": "304", "sifre": "yanlis"},
         )
         self.assertEqual(wrong.status_code, 401)
 
@@ -166,7 +184,7 @@ class Faz1TestCase(unittest.TestCase):
 
         login_resp = self.client.post(
             "/giris",
-            json={"oda_no": "304", "sifre": "1234"},
+            json={"ad_soyad": "Azra Kaçar", "oda_no": "304", "sifre": "1234"},
         )
         self.assertEqual(login_resp.status_code, 200)
 
@@ -204,7 +222,7 @@ class Faz1TestCase(unittest.TestCase):
             "/kayit",
             json={"ad_soyad": "Silinecek Kullanıcı", "oda_no": "999", "sifre": "1234"},
         )
-        self.client.post("/giris", json={"oda_no": "999", "sifre": "1234"})
+        self.client.post("/giris", json={"ad_soyad": "Silinecek Kullanıcı", "oda_no": "999", "sifre": "1234"})
 
         conn = get_db(self.db_path)
         try:
@@ -213,6 +231,53 @@ class Faz1TestCase(unittest.TestCase):
             conn.close()
 
         self.assertEqual(self.client.get("/api/ben").status_code, 401)
+
+
+    def test_oda_basina_en_fazla_bes_hesap(self):
+        adlar = ["Ayşe Yılmaz", "Zeynep Kaya", "Elif Demir", "Işıl Çelik", "Merve Şahin"]
+        for sira, ad in enumerate(adlar):
+            yanit = self.client.post("/kayit", json={"ad_soyad": ad, "oda_no": "304", "sifre": f"sifre{sira}"})
+            self.assertEqual(yanit.status_code, 201)
+
+        altinci = {"ad_soyad": "Fatma Koç", "oda_no": "304", "sifre": "1234"}
+        self.assertEqual(self.client.post("/kayit", json=altinci).status_code, 409)
+        self.assertEqual(self.client.post("/kayit", json={**altinci, "oda_no": "305"}).status_code, 201)
+
+        # Herkes yalnızca kendi şifresiyle kendi hesabına girer
+        for sira, ad in enumerate(adlar):
+            yanit = self.client.post("/giris", json={"ad_soyad": ad, "oda_no": "304", "sifre": f"sifre{sira}"})
+            self.assertEqual(yanit.get_json()["kullanici"]["ad_soyad"], ad)
+        baskasi = self.client.post("/giris", json={"ad_soyad": adlar[0], "oda_no": "304", "sifre": "sifre1"})
+        self.assertEqual(baskasi.status_code, 401)
+
+        # Büyük/küçük harf, Türkçe karakter ve fazla boşluk fark etmez
+        for yazim in ("ışıl çelik", "IŞIL ÇELİK", " isil  celik "):
+            yanit = self.client.post("/giris", json={"ad_soyad": yazim, "oda_no": "304", "sifre": "sifre3"})
+            self.assertEqual(yanit.status_code, 200, yazim)
+
+        self.assertEqual(self.client.post("/giris", json={"oda_no": "304", "sifre": "sifre0"}).status_code, 400)
+
+    def test_eski_veritabani_kayitlari_koruyarak_donusur(self):
+        fd, yol = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        self.addCleanup(os.remove, yol)
+        conn = sqlite3.connect(yol)
+        conn.executescript(ESKI_SEMA)
+        conn.close()
+
+        init_db(yol)
+        init_db(yol)  # İkinci çalıştırma bir şey değiştirmemeli
+        conn = get_db(yol)
+        try:
+            self.assertEqual([tuple(r) for r in conn.execute("SELECT id, ad_soyad, oda_no FROM users")],
+                             [(7, "Ayşe Yılmaz", "304")])
+            self.assertEqual([tuple(r) for r in conn.execute("SELECT id, user_id, machine_id FROM appointments")],
+                             [(3, 7, 5)])
+            conn.execute("INSERT INTO users (ad_soyad, oda_no, sifre_hash, kayit_tarihi) VALUES ('B', '304', 'h', 't')")
+            conn.execute("DELETE FROM users WHERE id = 7")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0], 0)
+        finally:
+            conn.close()
 
 
 if __name__ == "__main__":

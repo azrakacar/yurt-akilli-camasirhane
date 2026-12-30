@@ -30,6 +30,8 @@ from services import (
     randevu_iptal_et,
     randevu_olustur,
     suresi_dolan_randevulari_iptal_et,
+    yikama_bilgisi,
+    yikama_suresi_ayarla,
 )
 from yonetici import qr_baglantisi, yonetici_bp
 
@@ -85,6 +87,8 @@ def create_app(test_config=None):
         ALLOW_PAST_BOOKING=config.ALLOW_PAST_BOOKING,
         CAMERA_API_KEY=config.CAMERA_API_KEY,
         QR_ERKEN_DAKIKA=config.QR_ERKEN_DAKIKA,
+        ODA_KISI_SINIRI=config.ODA_KISI_SINIRI,
+        EN_UZUN_YIKAMA_DAKIKA=config.EN_UZUN_YIKAMA_DAKIKA,
     )
 
     if test_config:
@@ -248,18 +252,21 @@ def create_app(test_config=None):
             except ValueError:
                 return jsonify({"ok": False, "hata": "Geçersiz tarih formatı (YYYY-AA-GG)."}), 400
 
+        simdi = config.simdi()
         conn = get_db(current_app.config["DB_NAME"])
         try:
             _expire_and_commit(conn)
             randevular = [
                 {
-                    **dict(row),
+                    **{ad: row[ad] for ad in row.keys() if not ad.startswith("yikama_")},
                     "qr_icerik": qr_icerigi_olustur(row),
+                    "yikama": yikama_bilgisi(row, now=simdi),
                 }
                 for row in conn.execute(
                     """
                     SELECT a.id, a.user_id, a.machine_id, m.ad AS makine_adi,
-                           a.tarih, a.saat, a.durum, a.olusturma_zamani
+                           a.tarih, a.saat, a.durum, a.olusturma_zamani,
+                           a.yikama_baslangic, a.yikama_bitis, a.yikama_durma
                     FROM appointments a
                     JOIN machines m ON a.machine_id = m.id
                     WHERE a.user_id = ?
@@ -272,7 +279,7 @@ def create_app(test_config=None):
         finally:
             conn.close()
 
-        return jsonify({"ok": True, "randevular": randevular, "kota": kota})
+        return jsonify({"ok": True, "randevular": randevular, "kota": kota, "simdi": simdi.isoformat()})
 
     @app.route("/randevu_al", methods=["POST"])
     @login_required
@@ -324,6 +331,23 @@ def create_app(test_config=None):
             user_id=session["user_id"],
         )
         return _response_or_redirect(ok, mesaj, status_code, category="info" if ok else "danger")
+
+    @app.route("/yikama_suresi", methods=["POST"])
+    @login_required
+    def yikama_suresi():
+        veri = request.get_json(silent=True) or {}
+        ok, mesaj, status_code = yikama_suresi_ayarla(
+            db_path=current_app.config["DB_NAME"],
+            randevu_id=parse_randevu_id(veri.get("randevu_id")),
+            user_id=session["user_id"],
+            dakika=veri.get("dakika"),
+        )
+        return jsonify({"ok": ok, "mesaj" if ok else "hata": mesaj}), status_code
+
+    @app.route("/bildirim.js", methods=["GET"])
+    def bildirim_js():
+        # Telefonda bildirim gösterebilmek için site kökünden sunulması gerekir
+        return app.send_static_file("bildirim.js")
 
     @app.route("/qr/<int:randevu_id>.png", methods=["GET"])
     @login_required

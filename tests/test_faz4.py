@@ -70,6 +70,31 @@ class HareketTestleri(unittest.TestCase):
         self.assertEqual(self.oynat(izleyici, [kare(i) for i in range(30)]), BOS)
 
 
+class SahteKamera:
+    def __init__(self, goruntu):
+        self.goruntu = goruntu
+
+    def read(self):
+        return self.goruntu is not None, self.goruntu
+
+
+class KareOkumaTestleri(unittest.TestCase):
+    def boyut(self, genislik, yukseklik):
+        var, k = kamera_izle.kare_oku(SahteKamera(np.zeros((yukseklik, genislik, 3), np.uint8)))
+        self.assertTrue(var)
+        return k.shape[1], k.shape[0]
+
+    def test_buyuk_goruntu_ekrana_sigar(self):
+        self.assertEqual(self.boyut(1080, 1920), (360, 640))
+        self.assertEqual(self.boyut(1920, 1080), (960, 540))
+
+    def test_kucuk_goruntu_degismez(self):
+        self.assertEqual(self.boyut(960, 360), (960, 360))
+
+    def test_goruntu_bitince_bos_doner(self):
+        self.assertEqual(kamera_izle.kare_oku(SahteKamera(None)), (False, None))
+
+
 class BolgeTestleri(unittest.TestCase):
     def test_kaydet_ve_yukle(self):
         with tempfile.TemporaryDirectory() as klasor:

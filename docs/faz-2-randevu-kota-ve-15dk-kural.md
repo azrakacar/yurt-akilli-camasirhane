@@ -20,7 +20,7 @@
 - [x] `/api/kamera_guncelle` (`machine_id` int `1..40`, `BOŞ`/`ÇALIŞIYOR`) ve opsiyonel `X-API-Key` doğrulaması (`hmac.compare_digest`, `test_camera_api_key_when_configured` ok).
 - [x] Tüm birim ve eşzamanlılık testleri (`.\venv\Scripts\python.exe -m unittest discover -s tests -v` → `14/14 OK`).
 - [x] Doküman/README senkronu (`b0918d6`, `5f1e6d3`, `5c1f71b`) ve PR #1 ile `main` merge (`c5b367a`).
-- [ ] Oda arkadaşı politikası kararı (`users.oda_no` şu an `UNIQUE NOT NULL`; aynı odadan birden fazla öğrenci gerekirse ekip kararıyla güncellenecek).
+- [x] Oda arkadaşı politikası: aynı odadan en fazla 5 kişi ayrı hesap açabilir (`config.ODA_KISI_SINIRI`).
 - [x] QR onayı yöneticiye verildi: `/qr_onayla` ve `/kapi_qr_okut` ekip kararıyla kaldırıldı, yerine `/yonetici/qr/<kod>` geldi (30.12.2026).
 
 ---
@@ -84,7 +84,7 @@
 ## 3. Ortak Kararlar ve Entegrasyon Notları
 
 1. **Makine sayısı:** Kodda `config.MACHINE_COUNT = 40` (`Makine #1` – `Makine #40`) sabit kalacaktır; ekip kararıyla değişene kadar bozulmaz.
-2. **Oda numarası (`UNIQUE`) ve oda arkadaşı politikası:** `users.oda_no` sütununda `UNIQUE NOT NULL` kısıtı korunmaktadır (mükerrer kayıtta `409`). Aynı odada kalan birden fazla öğrenci için ileride hesap açılması gerekirse, `oda_no` kısıtını bozmadan ekip kararıyla ek bir ayırt edici alan (ör. `ogrenci_no` veya `yatak_no`) planlanmalıdır.
+2. **Oda arkadaşı politikası:** Aynı oda numarasıyla en fazla 5 kişi kayıt olabilir. Kişiler ad soyadla ayırt edilir, kota her kişi için ayrı hesaplanır.
 3. **QR onayı:** Randevuyu yalnızca yönetici, öğrencinin ekranındaki kişisel QR kodu okutarak onaylar (`/yonetici/qr/<kod>`).
 4. **Kamera API anahtarı (`X-API-Key`):** `/api/kamera_guncelle` içinde `CAMERA_API_KEY` ortam değişkeni (veya `app.config["CAMERA_API_KEY"]`) tanımlıysa `X-API-Key` başlığı `hmac.compare_digest` ile doğrulanır; eksik/hatalı anahtarda `401` döner. Tanımlı değilse yerel geliştirme/OpenCV testleri doğrudan çalışır.
 
@@ -96,8 +96,8 @@ Genel yanıt kuralı: Başarılı JSON yanıtları `{"ok": true, "mesaj": ..., .
 
 | Yöntem | Uç Nokta | Yetki | Girdi Alanları | Önemli Yanıt Alanları / Kodlar |
 | --- | --- | --- | --- | --- |
-| `POST` | `/kayit` | Açık | `ad_soyad`, `oda_no`, `sifre` (min 4) | `201`: `ok`, `mesaj`, `kullanici` (`id`, `ad_soyad`, `oda_no`, `kayit_tarihi`); `400` eksik/kısa; `409` mükerrer `oda_no` |
-| `POST` | `/giris` | Açık | `oda_no`, `sifre` | `200`: `ok`, `mesaj`, `kullanici`; `400` eksik alan; `401` hatalı bilgi (başarıda `session.clear()` + `user_id`) |
+| `POST` | `/kayit` | Açık | `ad_soyad`, `oda_no`, `sifre` (min 4) | `201`: `ok`, `mesaj`, `kullanici` (`id`, `ad_soyad`, `oda_no`, `kayit_tarihi`); `400` eksik/kısa; `409` oda dolu veya aynı ad kayıtlı |
+| `POST` | `/giris` | Açık | `ad_soyad`, `oda_no`, `sifre` | `200`: `ok`, `mesaj`, `kullanici`; `400` eksik alan; `401` hatalı bilgi (başarıda `session.clear()` + `user_id`) |
 | `GET/POST` | `/cikis` | Açık | — | `200`: `ok`, `mesaj` (HTML'de `302` → `/`) |
 | `GET` | `/api/ben` | Korumalı | — | `200`: `ok`, `kullanici` (`sifre_hash` dönmez); `401` oturumsuz |
 | `GET` | `/panel` | Korumalı | — | `200`: `ok`, `kullanici`, `makine_sayisi` (HTML'de özet; oturumsuz `302` / JSON `401`) |

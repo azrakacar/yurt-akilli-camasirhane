@@ -50,6 +50,9 @@ input{display:block;width:100%;min-height:46px;margin-top:5px;border:1px solid #
 .randevu-karti .dugmeler{display:flex;gap:8px;margin-top:14px}
 .randevu-karti button{flex:1;min-height:44px;border-radius:10px;background:#fff;color:var(--metin);font-weight:700}
 .randevu-karti button.saydam{background:#ffffff26;color:#fff}
+.randevu-karti .yikama{margin-top:12px;padding-top:12px;border-top:1px solid #ffffff40}
+.randevu-karti .geri-sayim{font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25}
+.randevu-karti .cubuk{margin:8px 0 10px;background:#ffffff40}.randevu-karti .cubuk span{background:#fff}
 .yogunluk div{display:grid;grid-template-columns:48px 1fr 60px;gap:10px;align-items:center;font-size:13px;font-weight:600;padding:3px 0}
 .yogunluk i,.cubuk{display:block;height:8px;border-radius:9px;background:var(--yuzey);overflow:hidden}
 .yogunluk b,.cubuk span{display:block;height:100%;background:var(--ana);border-radius:9px}

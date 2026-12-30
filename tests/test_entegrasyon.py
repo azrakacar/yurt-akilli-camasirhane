@@ -30,7 +30,7 @@ class QrAkisiTestleri(unittest.TestCase):
         self.saat_ayarla(SIMDI)
         self.ogrenci = self.app.test_client()
         self.ogrenci.post("/kayit", json={"ad_soyad": "Ayşe Yılmaz", "oda_no": "304", "sifre": "1234"})
-        self.ogrenci.post("/giris", json={"oda_no": "304", "sifre": "1234"})
+        self.ogrenci.post("/giris", json={"ad_soyad": "Ayşe Yılmaz", "oda_no": "304", "sifre": "1234"})
 
     def saat_ayarla(self, zaman):
         for hedef in ("services.turkiye_saati", "config.simdi"):

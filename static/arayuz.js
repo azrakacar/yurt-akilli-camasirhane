@@ -84,7 +84,7 @@ function girisEkraniniKur() {
 
 /* ---------- Uygulama ---------- */
 
-const durum = { randevular: [], kota: null, makineler: [], filtre: "", tarih: null, saat: null, makine: null, gun: null };
+const durum = { saatFarki: 0, randevular: [], kota: null, makineler: [], filtre: "", tarih: null, saat: null, makine: null, gun: null };
 
 function sekmeAc(ad) {
   $$("main > section").forEach((s) => (s.hidden = s.id !== `sekme-${ad}`));
@@ -105,7 +105,7 @@ function qrAcilisi(randevu) {
 function aktifRandevulariCiz() {
   const bugun = tarihMetni(new Date());
   const aktifler = durum.randevular.filter(
-    (r) => r.durum === "BEKLİYOR" || (r.durum === "AKTİF (QR ONAYLI)" && r.tarih >= bugun));
+    (r) => r.yikama || r.durum === "BEKLİYOR" || (r.durum === "AKTİF (QR ONAYLI)" && r.tarih >= bugun));
   const kutu = $("#aktif-randevu");
   if (!aktifler.length) {
     kutu.replaceChildren(ogeYap("div", { sinif: "kart" },
@@ -118,7 +118,7 @@ function aktifRandevulariCiz() {
   kutu.replaceChildren(...aktifler.map((r) => {
     const bekliyor = r.durum === "BEKLİYOR";
     const kart = ogeYap("div", { sinif: `kart randevu-karti ${bekliyor ? "" : "onayli"}` },
-      ogeYap("span", { metin: bekliyor ? "QR onayı bekliyor" : "Onaylandı" }),
+      ogeYap("span", { metin: bekliyor ? "QR onayı bekliyor" : r.yikama ? "Kamera makineni izliyor" : "Onaylandı" }),
       ogeYap("h2", { metin: `${r.makine_adi} · ${r.saat}` }),
       ogeYap("p", { metin: okunurTarih(r.tarih) }));
     if (bekliyor) {
@@ -129,13 +129,166 @@ function aktifRandevulariCiz() {
         ogeYap("div", { sinif: "dugmeler" },
           ogeYap("button", { sinif: "qr-dugmesi", metin: "QR kodum", tikla: () => qrGoster(r) }),
           ogeYap("button", { sinif: "saydam", metin: "İptal et", tikla: () => iptalSor(r) })));
+    } else if (r.yikama) {
+      kart.append(yikamaBolumu(r));
+    } else {
+      kart.append(ogeYap("p", { metin: "Makine çalışmaya başlayınca geri sayım burada görünür." }));
+    }
+    if (!bekliyor && alarmKapali() && (!r.yikama || yikamaKalani(r.yikama))) {
+      kart.append(ogeYap("div", { sinif: "dugmeler" },
+        ogeYap("button", { sinif: "alarm-ac", metin: "Bitince haber ver", tikla: alarmiAc })));
     }
     return kart;
   }));
   sayaclariGuncelle();
 }
 
+/* ---------- Yıkama geri sayımı ve alarm ---------- */
+
+const yikamaKalani = (yikama) =>
+  Math.max(0, Math.ceil((new Date(yikama.bitis) - Date.now() - durum.saatFarki) / 1000));
+const ikiHane = (sayi) => String(sayi).padStart(2, "0");
+const saatDakika = (metin) => metin.slice(11, 16);
+
+function sureMetni(saniye) {
+  const saat = Math.floor(saniye / 3600);
+  return `${saat ? `${saat}:` : ""}${ikiHane(Math.floor(saniye / 60) % 60)}:${ikiHane(saniye % 60)}`;
+}
+
+function yikamaBolumu(randevu) {
+  const cubuk = ogeYap("span");
+  const bolum = ogeYap("div", { sinif: "yikama" },
+    ogeYap("p", { sinif: "yikama-durumu" }), ogeYap("div", { sinif: "geri-sayim" }),
+    ogeYap("div", { sinif: "cubuk" }, cubuk),
+    ogeYap("div", { sinif: "dugmeler" },
+      ogeYap("button", { sinif: "saydam sure-duzelt", metin: "Makinedeki süreyi gir", tikla: () => sureSor(randevu.id) })));
+  bolum.dataset.randevu = randevu.id;
+  return bolum;
+}
+
+function yikamalariGuncelle() {
+  let baslik = "";
+  $$(".yikama").forEach((bolum) => {
+    const { yikama } = durum.randevular.find((r) => r.id === Number(bolum.dataset.randevu));
+    const kalan = yikamaKalani(yikama);
+    const toplam = (new Date(yikama.bitis) - new Date(yikama.baslangic)) / 1000;
+    bolum.querySelector(".geri-sayim").textContent = kalan ? sureMetni(kalan) : yikama.durdu ? "Bitti" : "Süre doldu";
+    bolum.querySelector(".cubuk span").style.width = `${Math.min(100, 100 - (kalan / toplam) * 100)}%`;
+    bolum.querySelector(".sure-duzelt").hidden = !kalan;
+    bolum.querySelector(".yikama-durumu").textContent = !kalan ? (yikama.durdu ? "Makine durdu, çamaşırlarını alabilirsin." : "Makine durduysa çamaşırlarını alabilirsin.")
+      : yikama.durdu ? "Makine durdu. Birkaç dakika içinde yeniden dönmezse bitti sayılır."
+        : `Yıkanıyor · yaklaşık ${saatDakika(yikama.bitis)} gibi biter`;
+    if (kalan) baslik = `${sureMetni(kalan)} · `;
+  });
+  document.title = `${baslik}Yurt Akıllı Çamaşırhane`;
+  yikamaBildirimleri();
+}
+
+/* Her yıkama için "başladı" ve "bitti" haberi yalnızca bir kez verilir. */
+const verilenHaberler = new Set();
+function ilkKezMi(anahtar) {
+  let kayitli = false;
+  try {
+    kayitli = localStorage.getItem(anahtar) !== null;
+    localStorage.setItem(anahtar, "1");
+  } catch { /* depolama kapalı olabilir */ }
+  if (kayitli || verilenHaberler.has(anahtar)) return false;
+  verilenHaberler.add(anahtar);
+  return true;
+}
+
+function yikamaBildirimleri() {
+  durum.randevular.filter((r) => r.yikama).forEach((r) => {
+    const anahtar = `yikama-${r.id}-${r.yikama.baslangic}`;
+    if (yikamaKalani(r.yikama)) {
+      if (!verilenHaberler.has(`${anahtar}-basladi`) && ilkKezMi(`${anahtar}-basladi`)) {
+        const metin = `${r.makine_adi} çalışmaya başladı. Yaklaşık ${saatDakika(r.yikama.bitis)} gibi biter.`;
+        bildir(metin);
+        telefonBildirimi("Yıkama başladı", metin);
+      }
+      verilenHaberler.add(`${anahtar}-basladi`);
+    } else if (!verilenHaberler.has(`${anahtar}-bitti`)) {
+      if (ilkKezMi(`${anahtar}-bitti`)) alarmCal(r);
+      verilenHaberler.add(`${anahtar}-bitti`);
+    }
+  });
+}
+
+const alarmKapali = () => "Notification" in window && Notification.permission === "default";
+
+async function alarmiAc() {
+  sesiHazirla();
+  const izin = await Notification.requestPermission();
+  if (izin === "granted") bildir("Bildirimler açıldı. Bu sayfayı kapatma, bitince haber vereceğim.");
+  else if (izin === "denied") bildir("Bildirim izni verilmedi. Sayfa açıkken alarm yine de çalar.", "warning");
+  aktifRandevulariCiz();
+}
+
+async function telefonBildirimi(baslik, metin) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    const kayit = await navigator.serviceWorker.ready;   // Android yalnızca bu yolla bildirim gösterir
+    await kayit.showNotification(baslik, { body: metin, tag: "yikama", renotify: true, vibrate: [400, 200, 400] });
+  } catch { /* bildirim desteklenmiyorsa sayfa içi uyarı yeterlidir */ }
+}
+
+let ses = null;          // Tarayıcılar sese ancak kullanıcı ekrana dokunduktan sonra izin verir
+let alarmDongusu = null;
+function sesiHazirla() {
+  const Ses = window.AudioContext || window.webkitAudioContext;
+  if (!Ses) return;
+  ses ??= new Ses();
+  if (ses.state === "suspended") ses.resume().catch(() => {});
+}
+
+function bipCal() {
+  if (ses?.state === "running") {
+    [0, 0.25, 0.5].forEach((gecikme) => {
+      const osilator = ses.createOscillator();
+      const seviye = ses.createGain();
+      osilator.frequency.value = 880;
+      seviye.gain.value = 0.3;
+      osilator.connect(seviye).connect(ses.destination);
+      osilator.start(ses.currentTime + gecikme);
+      osilator.stop(ses.currentTime + gecikme + 0.15);
+    });
+  }
+  navigator.vibrate?.([300, 150, 300]);
+}
+
+function alarmCal({ makine_adi: makine, yikama }) {
+  const baslik = yikama.durdu ? "Çamaşırın bitti" : "Yıkama süresi doldu";
+  const metin = yikama.durdu ? `${makine} durdu, çamaşırlarını alabilirsin.`
+    : `${makine} birazdan durabilir, çamaşırlarını almaya gelebilirsin.`;
+  $("#alarm-baslik").textContent = baslik;
+  $("#alarm-bilgi").textContent = metin;
+  if (!$("#alarm-penceresi").open) $("#alarm-penceresi").showModal();
+  telefonBildirimi(baslik, metin);
+  clearInterval(alarmDongusu);
+  bipCal();
+  let kalanCalis = 40;   // Kapatılmazsa yaklaşık bir dakika çalar
+  alarmDongusu = setInterval(() => (kalanCalis-- ? bipCal() : clearInterval(alarmDongusu)), 1500);
+}
+
+function sureSor(randevuId) {
+  $("#sure-dakika").value = "";
+  $("#sure-formu").onsubmit = async (olay) => {
+    olay.preventDefault();
+    try {
+      const veri = await api("/yikama_suresi", { randevu_id: randevuId, dakika: Number($("#sure-dakika").value) });
+      $("#sure-penceresi").close();
+      bildir(veri.mesaj);
+      await kisiselYukle();
+    } catch (hata) {
+      $("#sure-penceresi").close();
+      bildir(hata.message, "danger");
+    }
+  };
+  $("#sure-penceresi").showModal();
+}
+
 function sayaclariGuncelle() {
+  yikamalariGuncelle();
   $$(".sayac").forEach((sayac) => {
     const randevu = durum.randevular.find((r) => r.id === Number(sayac.dataset.randevu));
     const kalan = Math.max(0, Math.ceil(kalanMs(randevu) / 1000));
@@ -322,6 +475,7 @@ async function kisiselYukle() {
     api("/api/randevularim"),
     api(`/api/dolu_saatler?tarih=${tarihMetni(new Date())}`),
   ]);
+  durum.saatFarki = new Date(kisisel.simdi) - Date.now();   // Telefonun saati yanlış olabilir
   const onceki = JSON.stringify(durum.randevular);
   durum.randevular = kisisel.randevular;
   durum.kota = kisisel.kota;
@@ -359,8 +513,15 @@ function uygulamayiKur() {
   $$("[data-kapat]").forEach((d) => d.addEventListener("click", () => d.closest("dialog").close()));
   $("#randevu-al").addEventListener("click", randevuAl);
   hepsiniYukle();
-  setInterval(() => { if (!document.hidden) hepsiniYukle(); }, YENILEME_MS);
+  // Onaylı randevu varken arka planda da yenilenir ki yıkama haberleri kaçmasın.
+  const izleniyor = () => durum.randevular.some((r) => r.yikama || r.durum === "AKTİF (QR ONAYLI)");
+  setInterval(() => { if (!document.hidden || izleniyor()) hepsiniYukle(); }, YENILEME_MS);
   setInterval(sayaclariGuncelle, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) hepsiniYukle(); });
+  document.addEventListener("pointerdown", sesiHazirla);
+  $("#alarm-penceresi").addEventListener("close", () => { clearInterval(alarmDongusu); navigator.vibrate?.(0); });
+  $("#alarm-kapat").addEventListener("click", () => $("#alarm-penceresi").close());
+  navigator.serviceWorker?.register("/bildirim.js").catch(() => {});
 }
 
 /* ---------- Yönetici paneli ---------- */

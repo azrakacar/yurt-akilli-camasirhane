@@ -33,6 +33,7 @@ BASLAMA_SANIYESI = 1.5   # Hareket bu kadar sürerse ÇALIŞIYOR
 DURMA_SANIYESI = 5.0     # Bu kadar süre hareket yoksa BOŞ
 KISA_ARA = 0.5           # Hareketteki bu kadarlık kesinti yok sayılır
 YENIDEN_DENEME = 5.0     # Gönderilemeyen durum kaç saniyede bir tekrar denenir
+EN_BUYUK_BOYUT = (960, 640)  # Daha büyük görüntüler buna sığacak kadar küçültülür (genişlik, yükseklik)
 
 
 class MakineIzleyici:
@@ -124,6 +125,17 @@ class DurumGonderici:
         return True
 
 
+def kare_oku(yakalayici):
+    """Sıradaki kareyi okur, büyükse oranını koruyarak küçültür."""
+    var, kare = yakalayici.read()
+    if not var:
+        return False, None
+    oran = min(EN_BUYUK_BOYUT[0] / kare.shape[1], EN_BUYUK_BOYUT[1] / kare.shape[0])
+    if oran < 1:
+        kare = cv2.resize(kare, None, fx=oran, fy=oran, interpolation=cv2.INTER_AREA)
+    return True, kare
+
+
 def bolgeleri_yukle(dosya):
     """{"1": [x, y, genişlik, yükseklik]} biçimindeki dosyayı okur."""
     with open(dosya, encoding="utf-8") as f:
@@ -181,7 +193,7 @@ def izle(yakalayici, izleyiciler, gonderici, dosya_mi, dongu=False, goster=True)
     bu_turda_kare = 0
 
     while True:
-        var, kare = yakalayici.read()
+        var, kare = kare_oku(yakalayici)
         if not var:
             if not (dosya_mi and dongu and bu_turda_kare):
                 break
@@ -229,7 +241,7 @@ def main():
     dosya_mi = not args.kaynak.isdigit()
     yakalayici = cv2.VideoCapture(args.kaynak if dosya_mi else int(args.kaynak))
     try:
-        var, ilk_kare = yakalayici.read()
+        var, ilk_kare = kare_oku(yakalayici)
         if not var:
             sys.exit(f"Görüntü açılamadı: {args.kaynak}")
 
