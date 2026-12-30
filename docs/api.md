@@ -22,7 +22,12 @@ Başarılı JSON yanıtları `{"ok": true, ...}`, hatalı JSON yanıtları `{"ok
 | `GET` | `/yonetici/qr/<kod>` | Yönetici | öğrencinin QR kodundaki imzalı kod | HTML onay veya uyarı ekranı; `400` / `404` / `409` |
 | `GET` | `/api/yonetici/randevular` | Yönetici | query `tarih=YYYY-AA-GG` | `200`: `randevular[]`; `400` / `401` |
 | `POST` | `/api/kamera_guncelle` | Opsiyonel `X-API-Key` | `{"machine_id":40,"durum":"ÇALIŞIYOR"}` | `200`: `machine_id`, `yeni_durum`, `ad`; `400` / `401` / `404` |
+| `POST` | `/yikama_suresi` | Korumalı | `{"randevu_id":1,"dakika":47}` *(1-180, makinede yazan kalan süre)* | `200`: `mesaj`; `400` / `403` / `404` / `409` *(süren yıkama yok)* |
 
 Randevuyu yalnızca yönetici onaylar: öğrencinin ekranındaki QR kod `/yonetici/qr/<kod>` adresini açar ve tam ekran onay veya uyarı sayfası (`templates/qr_sonuc.html`) gösterilir.
 
 `qr_icerik` alanının biçimi: `RANDEVU_ID:<id>|USER:<user_id>|MAKINE:<machine_id>|<YYYY-AA-GG HH:MM>`
+
+## Yıkama geri sayımı
+
+`/api/kamera_guncelle` bir makineyi `ÇALIŞIYOR` bildirince o makinedeki QR onaylı randevunun geri sayımı başlar. `GET /api/randevularim` yanıtında her randevunun `yikama` alanı `null` ya da `{"baslangic","bitis","durdu"}` olur; `simdi` sunucu saatidir. Makine `BOŞ` bildirilip 5 dakika içinde yeniden çalışmazsa yıkama bitmiş sayılır. Süreler `config.py` içindeki `YIKAMA_*` değerleriyle değişir.
