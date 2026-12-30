@@ -10,8 +10,10 @@ from config import (
     MONTHLY_LIMIT,
     QR_ERKEN_DAKIKA,
     QUOTA_COUNTED_STATUSES,
+    RANDEVU_SURESI_DAKIKA,
     VALID_MACHINE_STATUSES,
     ZAMAN_DILIMLERI,
+    simdi as turkiye_saati,
 )
 from db import get_db
 
@@ -20,7 +22,7 @@ DATE_FMT = "%Y-%m-%d"
 
 
 def _now(now=None):
-    return now if now is not None else datetime.now()
+    return now if now is not None else turkiye_saati()
 
 
 def parse_tarih(tarih_str):
@@ -80,7 +82,7 @@ def zaman_uygun_mu(tarih_str, saat_str, now=None, allow_past=None):
 
 
 def suresi_dolan_randevulari_iptal_et(conn, now=None, timeout_minutes=CHECKIN_TIMEOUT_MINUTES):
-    """Randevu saatinin üzerinden timeout_minutes geçen BEKLİYOR randevularını iptal eder."""
+    """Süresi geçen BEKLİYOR randevularını iptal eder, süresi biten onaylı randevuları tamamlar."""
     sinir_zaman = (_now(now) - timedelta(minutes=timeout_minutes)).strftime("%Y-%m-%d %H:%M")
     cur = conn.execute(
         """
@@ -89,6 +91,15 @@ def suresi_dolan_randevulari_iptal_et(conn, now=None, timeout_minutes=CHECKIN_TI
         WHERE durum = 'BEKLİYOR' AND tarih || ' ' || saat <= ?
         """,
         (sinir_zaman,),
+    )
+    bitis_siniri = (_now(now) - timedelta(minutes=RANDEVU_SURESI_DAKIKA)).strftime("%Y-%m-%d %H:%M")
+    conn.execute(
+        """
+        UPDATE appointments
+        SET durum = 'TAMAMLANDI'
+        WHERE durum = 'AKTİF (QR ONAYLI)' AND tarih || ' ' || saat <= ?
+        """,
+        (bitis_siniri,),
     )
     return cur.rowcount
 
@@ -342,6 +353,28 @@ def randevu_qr_onayla(db_path, randevu_id, user_id, now=None, erken_dakika=QR_ER
         raise
     finally:
         conn.close()
+
+
+def kapi_randevusu_sec(conn, user_id, now=None, erken_dakika=QR_ERKEN_DAKIKA):
+    """Kapıdaki QR okutulunca hangi randevunun onaylanacağını seçer (yoksa 0).
+
+    Sıra: onay süresi açık olan, bugün onaylanmış olan, en yakın bekleyen randevu.
+    """
+    acilis_siniri = (_now(now) + timedelta(minutes=erken_dakika)).strftime("%Y-%m-%d %H:%M")
+    satir = conn.execute(
+        """
+        SELECT id FROM appointments
+        WHERE user_id = ? AND durum IN ('BEKLİYOR', 'AKTİF (QR ONAYLI)')
+        ORDER BY CASE
+            WHEN durum = 'BEKLİYOR' AND tarih || ' ' || saat <= ? THEN 0
+            WHEN durum = 'AKTİF (QR ONAYLI)' AND tarih = ? THEN 1
+            WHEN durum = 'BEKLİYOR' THEN 2
+            ELSE 3 END, tarih, saat, id
+        LIMIT 1
+        """,
+        (user_id, acilis_siniri, _now(now).strftime(DATE_FMT)),
+    ).fetchone()
+    return satir["id"] if satir else 0
 
 
 def gunluk_uygunluk_ve_yogunluk(conn, tarih_str, saat_str=None, now=None):

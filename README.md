@@ -1,85 +1,158 @@
-# Yurt Akıllı Çamaşırhane Randevu ve Doluluk Takip Sistemi
+# Yurt Akıllı Çamaşırhane
 
-RYP335 – Gönüllülük Çalışmaları dersi kapsamında geliştirilen **Flask + SQLite** tabanlı randevu planlama, kota kontrolü, QR doğrulama ve OpenCV canlı makine doluluk takip sistemi.
+Yurt öğrencilerinin çamaşır makinesi için randevu aldığı, geldiğini QR kodla onayladığı ve makinelerin doluluğunu canlı gördüğü web uygulaması. RYP335 Gönüllülük Çalışmaları dersi projesidir.
 
-## Ekip ve Roller
+**Canlı demo:** Henüz yayınlanmadı, yayınlanınca bağlantı buraya eklenecek.
 
-| Üye | Rol | Dal |
-| --- | --- | --- |
-| Azra Kaçar (`25019909019`) | Backend ve Veritabanı | `feature/backend-db` |
-| Rabia Sindirir (`25019909034`) | Frontend ve Arayüz | `feature/frontend-ui` |
-| Edanur İnan (`25019909018`) | Görüntü İşleme, QR ve Dokümantasyon | `feature/opencv-qr` |
+## Özellikler
 
----
+- 40 makine için gün ve saat seçerek randevu alma ve iptal etme
+- Kapıdaki QR kodla onay ve tam ekran onay veya uyarı mesajı
+- Görevlinin, öğrencinin telefonundaki kişisel QR kodu okutarak onay verebilmesi
+- Randevu saatinden sonra 15 dakika içinde onaylanmayan randevunun iptal edilmesi
+- Kamera görüntüsünden makinenin boş mu, çalışıyor mu olduğunun belirlenmesi
+- Günün randevularını ve makine durumlarını gösteren yönetici paneli
 
-## Temel İş Kuralları
+### Kurallar
 
-- **Makine sayısı:** `40` ayrı makine (`id: 1–40`, `Makine #1` – `Makine #40`), başlangıçta `BOŞ` olarak `INSERT OR IGNORE` ile idempotent oluşturulur (`config.MACHINE_COUNT = 40`).
-- **Eşzamanlılık (`BEGIN IMMEDIATE`):** SQLite bağlantısı `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 10000` ve `isolation_level = None` ile açılır; yazma işlemleri açık `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK` bloğunda yürütülür.
-- **Çakışma engeli (`idx_active_slot`):** `(machine_id, tarih, saat)` üzerinde `WHERE durum IN ('BEKLİYOR', 'AKTİF (QR ONAYLI)')` kısmi benzersiz indeksi tanımlıdır.
-- **Kota ve boşluk kuralları (`user_id` bazlı):** Aylık en fazla `4`, günlük en fazla `2`, farklı günler arasında en az `2` gün ara (`config.py`).
-- **15 dakika zaman aşımı (`CHECKIN_TIMEOUT_MINUTES = 15`):** `BEKLİYOR` durumunda `15` dakika içinde onaylanmayan randevular `İPTAL (SÜRE DOLDU)` durumuna çekilir ve slot yeniden açılır.
-- **Geçmiş tarih ve saat (`ALLOW_PAST_BOOKING = False`):** Geçmiş tarihler ve bugün içinde geçmiş/başlamış saat dilimleri reddedilir (`400`).
-- **Zaman dilimleri:** `09:00`, `11:00`, `13:00`, `15:00`, `17:00`, `19:00`, `21:00`.
-- **Oda numarası (`users.oda_no`):** `UNIQUE NOT NULL` kısıtı korunur (`409`).
-- **Kamera API anahtarı (`X-API-Key`):** `CAMERA_API_KEY` ortam değişkeni tanımlıysa `/api/kamera_guncelle` isteğinde `X-API-Key` başlığı doğrulanır (`401`); tanımlı değilse yerel testler doğrudan çalışır.
+| Kural | Değer |
+|---|---|
+| Randevu saatleri | 09.00-21.00 arası, 2 saatte bir |
+| Kota | Ayda en fazla 4, günde en fazla 2 randevu |
+| Farklı günler arası | En az 2 gün |
+| QR onayı | Randevudan 15 dakika önce açılır, randevu saatinden 15 dakika sonra kapanır |
+| Hesap | Her oda numarasıyla bir hesap açılabilir |
 
-### Durum Etiketleri
-- **Makine (`machines.kamera_durumu`):** `BOŞ`, `ÇALIŞIYOR`
-- **Randevu (`appointments.durum`):** `BEKLİYOR`, `AKTİF (QR ONAYLI)`, `TAMAMLANDI`, `İPTAL EDİLDİ`, `İPTAL (SÜRE DOLDU)`
+## Kullanılan teknolojiler
 
----
+| Katman | Teknoloji |
+|---|---|
+| Backend | Python, Flask 3 |
+| Veritabanı | SQLite |
+| Arayüz | HTML, CSS, JavaScript |
+| QR kod | qrcode, Pillow |
+| Görüntü işleme | OpenCV |
 
-## Kurulum, Test ve Çalıştırma (PowerShell)
+## Kurulum ve çalıştırma
+
+Python 3.10 veya üzeri gerekir. Komutlar Windows PowerShell içindir.
 
 ```powershell
-# Sanal ortam ve bağımlılıklar
+git clone https://github.com/azrakacar/yurt-akilli-camasirhane.git
+cd yurt-akilli-camasirhane
 python -m venv venv
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
-
-# Veritabanını ve 40 makineyi oluştur
-.\venv\Scripts\python.exe db.py
-
-# Birim ve eşzamanlılık testlerini çalıştır
-.\venv\Scripts\python.exe -m unittest discover -s tests -v
-
-# Uygulamayı başlat (http://127.0.0.1:5000)
+.\venv\Scripts\python.exe -m pip install -r requirements-kamera.txt
+$env:YONETICI_SIFRESI = "bir-sifre-belirle"
 .\venv\Scripts\python.exe app.py
 ```
 
----
+Uygulama `http://127.0.0.1:5000` adresinde açılır. `YONETICI_SIFRESI` tanımlanmazsa yönetici girişi kapalı kalır.
 
-## API Endpoint ve JSON Payload Sözleşmesi
+**Kapı QR'ı.** Bilgisayar ve telefon aynı Wi-Fi ağında olmalıdır. Komut `kapi_qr.png` dosyasını oluşturur:
 
-Başarılı JSON yanıtları `{"ok": true, ...}`, hatalı JSON yanıtları `{"ok": false, "hata": "..."}` biçimindedir.
+```powershell
+.\venv\Scripts\python.exe kapi_qr_uret.py
+```
 
-| Yöntem | Uç Nokta | Yetki | Girdi / Payload | Başlıca Yanıt / Kodlar |
-| --- | --- | --- | --- | --- |
-| `POST` | `/kayit` | Açık | `{"ad_soyad":"...","oda_no":"304","sifre":"1234"}` *(min 4)* | `201`: `kullanici` (`sifre_hash` dönmez); `400` / `409` |
-| `POST` | `/giris` | Açık | `{"oda_no":"304","sifre":"1234"}` | `200`: `kullanici` (session cookie); `400` / `401` |
-| `GET/POST` | `/cikis` | Açık | — | `200`: `ok`, `mesaj` *(HTML `302` → `/`)* |
-| `GET` | `/api/ben` | Korumalı | — | `200`: `kullanici`; `401` |
-| `GET` | `/panel` | Korumalı | — | `200`: `kullanici`, `makine_sayisi` *(HTML `302` / JSON `401`)* |
-| `GET` | `/api/health` | Açık | — | `200`: `ok`, `makine_sayisi`, `allow_past_booking` |
-| `GET` | `/api/makineler` | Açık | — | `200`: `makine_sayisi`, `makineler[]` (`id`, `ad`, `kamera_durumu`) |
-| `GET` | `/api/makineler/<id>` | Açık | path `machine_id` | `200`: `makine`; `404` |
-| `GET` | `/api/dolu_saatler` | Açık | query `tarih=YYYY-AA-GG`, opsiyonel `saat=HH:MM` | `200`: `makineler[]`, `dolu_slotlar`, `saat_sayilari`, `yogunluk_ozeti`, `uygun_makineler`, `dolu_makineler`; `400` |
-| `GET` | `/api/randevularim` | Korumalı | opsiyonel query `tarih=YYYY-AA-GG` | `200`: `randevular[]` (`qr_icerik` dahil), `kota`; `400` / `401` |
-| `POST` | `/randevu_al` | Korumalı | `{"machine_id":1,"tarih":"YYYY-AA-GG","saat":"11:00"}` | `201`: `randevu` (`qr_icerik` dahil); `400` / `401` / `409` |
-| `POST` | `/randevu_iptal` *(veya `/randevu_iptal/<id>`)* | Korumalı | `{"randevu_id":1}` *(veya URL path)* | `200`: `ok`, `mesaj`; `400` / `401` / `403` / `404` / `409` |
-| `GET` | `/qr/<id>.png` | Korumalı | path `randevu_id` | `200`: `image/png`; `401` / `403` / `404` / `500` |
-| `POST` | `/qr_onayla` | Korumalı | `{"randevu_id":1}` *(veya `RANDEVU_ID:1\|...`)* | `200`: `randevu`; `400` / `401` / `403` / `404` / `409` |
-| `GET/POST` | `/kapi_qr_okut` | Korumalı | opsiyonel `randevu_id` veya `qr` | `200`: `randevu`; `401` *(HTML `302` → `/`)* / `403` / `404` / `409` |
-| `POST` | `/api/kamera_guncelle` | Opsiyonel `X-API-Key` | `{"machine_id":40,"durum":"ÇALIŞIYOR"}` | `200`: `machine_id`, `yeni_durum`, `ad`; `400` / `401` / `404` |
+**Kamera denemesi.** Uygulama açıkken ikinci bir pencerede:
 
-QR metin formatı: `RANDEVU_ID:<id>|USER:<user_id>|MAKINE:<machine_id>|<YYYY-AA-GG HH:MM>`
+```powershell
+.\venv\Scripts\python.exe ornek_video_uret.py
+.\venv\Scripts\python.exe kamera_izle.py --kaynak ornek_video.mp4 --dongu
+```
 
----
+**Testler:**
 
-## Dokümantasyon ve Faz Takibi
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
-- [Faz 1 - Hesap ve 40 Makine Temeli](docs/faz-1-hesap-ve-40-makine-temeli.md)
-- [Faz 2 - Randevu, Kota ve 15 Dakika Kuralı](docs/faz-2-randevu-kota-ve-15dk-kural.md)
-- [Faz 3 - Frontend ve Arayüz](docs/faz-3-frontend-arayuz.md)
-- [Faz 4 - OpenCV ve Kapı QR](docs/faz-4-opencv-ve-kapi-qr.md)
-- [Faz 5 - Entegrasyon ve Final Rapor](docs/faz-5-entegrasyon-ve-final-rapor.md)
+### Ortam değişkenleri
+
+| Değişken | Görevi |
+|---|---|
+| `YONETICI_SIFRESI` | Yönetici girişinin şifresi |
+| `QR_ERKEN_DAKIKA` | QR onayının kaç dakika önce açılacağı (varsayılan 15). Sunumda artırılabilir |
+| `CAMERA_API_KEY` | Tanımlıysa kamera bildirimleri bu anahtarı ister |
+| `FLASK_SECRET_KEY` | Oturum anahtarı, yayında zorunlu |
+| `YAYIN_ORTAMI` | Yayında `1` yapılır, gizli anahtarları zorunlu kılar |
+
+Siteyi internete açmak için: [Yayınlama adımları](docs/yayinlama.md)
+
+## Klasör yapısı ve ekip
+
+```text
+app.py                  Sayfalar ve API
+auth.py                 Kayıt, giriş ve oturum
+services.py             Randevu, kota, süre ve QR kuralları
+yonetici.py             Yönetici paneli ve QR sonuç ekranı
+db.py, config.py        Veritabanı ve ayarlar
+templates/, static/     Arayüz
+kapi_qr_uret.py         Kapı QR kodu üretimi
+kamera_izle.py          Kameradan doluluk takibi
+ornek_video_uret.py     Kamera denemesi için örnek video
+tests/                  Otomatik testler
+deploy/, docs/          Yayınlama dosyası ve belgeler
+```
+
+| Üye | Sorumluluk | Dal |
+|---|---|---|
+| Azra Kaçar | Backend ve veritabanı | `feature/backend-db` |
+| Rabia Sindirir | Arayüz | `feature/arayuz` |
+| Edanur İnan | Görüntü işleme, QR ve dokümantasyon | `feature/opencv-qr` |
+
+Uç noktaların listesi: [API sözleşmesi](docs/api.md)
+
+## To-Do List
+
+### Faz 1: Hesap ve veritabanı
+
+- [x] Veritabanı şeması ve 40 makine
+- [x] Kayıt, giriş, çıkış ve parola güvenliği
+
+### Faz 2: Randevu kuralları
+
+- [x] Randevu alma, iptal ve çakışma engeli
+- [x] Aylık ve günlük kota, 2 gün ara
+- [x] 15 dakika kuralı
+- [x] QR ve kamera API'leri
+
+### Faz 3: Arayüz
+
+- [x] Öğrenci ekranları
+- [x] Yönetici girişi ve paneli
+- [x] QR onay ve uyarı ekranı
+- [ ] Ekranların gerçek telefonlarda denenmesi
+
+### Faz 4: QR ve görüntü işleme
+
+- [x] Kapı QR kodu üretimi
+- [x] Kameradan hareket algılama ve siteye bildirme
+- [x] Örnek videoyla deneme
+- [ ] Gerçek kamera ve basılı QR ile deneme
+
+### Faz 5: Entegrasyon ve teslim
+
+- [x] Backend, arayüz ve kamera kodlarının birlikte çalıştırılması
+- [x] Entegrasyon testleri
+- [ ] Tüm dalların `main` ile birleştirilmesi
+- [ ] Sitenin yayınlanması
+- [ ] Rapor ve görsellerin güncellenmesi
+- [ ] Sunum ve canlı gösterim provası
+
+## Roadmap
+
+| Aşama | Hedef | Durum |
+|---|---|---|
+| 1. Temel sistem | Hesap, randevu ve kota kuralları | Tamamlandı |
+| 2. Arayüz ve QR | Telefonda kullanılabilen ekranlar, QR ile onay | Tamamlandı |
+| 3. Görüntü işleme | Makine durumunun kameradan alınması | Gerçek kamera denemesi bekliyor |
+| 4. Entegrasyon ve yayın | Tek `main` dalı ve canlı site | Sürüyor |
+| 5. Teslim | Rapor, sunum ve canlı gösterim | Bekliyor |
+
+**Sonraki geliştirmeler**
+
+- Oda arkadaşlarının ayrı hesap açabilmesi
+- Kapıdaki QR'ın düzenli değişmesi (şu an sabit olduğu için adresi bilen öğrenci gelmeden de onaylayabilir)
+- Art arda hatalı şifre denemelerinin sınırlanması
+- Randevu yaklaşınca bildirim gönderilmesi

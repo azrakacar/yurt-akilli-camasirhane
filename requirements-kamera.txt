@@ -1,0 +1,3 @@
+# Kamera betiği ve testler için (web sunucusunda gerekmez)
+-r requirements.txt
+opencv-python==4.10.0.84

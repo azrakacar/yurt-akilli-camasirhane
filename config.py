@@ -1,10 +1,25 @@
+from datetime import datetime
 import os
+from zoneinfo import ZoneInfo
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
 # Uygulama ve veritabanı ayarları
 DEFAULT_DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "camasirhane.db"))
-SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-ryp335-change-me-in-production")
+GELISTIRME_ANAHTARI = "dev-ryp335-change-me-in-production"
+SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", GELISTIRME_ANAHTARI)
+
+# İnternette yayınlanırken YAYIN_ORTAMI=1 yapılır: gizli anahtarlar zorunlu olur, çerez yalnızca HTTPS ile gider
+YAYIN_ORTAMI = os.environ.get("YAYIN_ORTAMI") == "1"
+
+# Yurt dışındaki sunucularda da randevu saatleri Türkiye saatine göre hesaplanır
+SAAT_DILIMI = ZoneInfo("Europe/Istanbul")
+
+
+def simdi():
+    """Türkiye saatini saat dilimi bilgisi olmadan döndürür (veritabanı biçimiyle uyumlu)."""
+    return datetime.now(SAAT_DILIMI).replace(tzinfo=None)
+
 
 # Session güvenlik ayarları
 SESSION_COOKIE_HTTPONLY = True
@@ -31,6 +46,7 @@ DAILY_LIMIT = 2
 MONTHLY_LIMIT = 4
 MIN_DAYS_BETWEEN_DATES = 2
 CHECKIN_TIMEOUT_MINUTES = 15
+RANDEVU_SURESI_DAKIKA = 120  # Onaylı randevu bu sürenin sonunda TAMAMLANDI olur
 # QR onayı randevu saatinden kaç dakika önce açılır (sunumda ortam değişkeniyle artırılabilir)
 QR_ERKEN_DAKIKA = int(os.environ.get("QR_ERKEN_DAKIKA", "15"))
 

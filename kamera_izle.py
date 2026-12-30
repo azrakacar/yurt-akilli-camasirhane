@@ -208,6 +208,9 @@ def izle(yakalayici, izleyiciler, gonderici, dosya_mi, dongu=False, goster=True)
                 bekleme = max(1, int(gecikme * 1000))
             if cv2.waitKey(bekleme) & 0xFF == ord("q"):
                 break
+        elif dosya_mi:
+            # Pencere yokken de video gerçek hızında oynatılır.
+            time.sleep(max(0.0, baslangic + kare_no / fps - time.monotonic()))
 
 
 def main():
