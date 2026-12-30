@@ -339,8 +339,6 @@ class Faz2TestCase(unittest.TestCase):
             401,
         )
         self.assertEqual(self.client.get("/qr/1.png").status_code, 401)
-        self.assertEqual(self.client.post("/qr_onayla", json={"randevu_id": 1}).status_code, 401)
-        self.assertEqual(self.client.post("/kapi_qr_okut", json={"randevu_id": 1}).status_code, 401)
 
         c1 = self.app.test_client()
         c2 = self.app.test_client()
@@ -353,30 +351,17 @@ class Faz2TestCase(unittest.TestCase):
         randevu = create_resp.get_json()["randevu"]
         rid = randevu["id"]
 
-        # Yabancı kullanıcı QR PNG, iptal ve check-in yapamamalı (403)
+        # Yabancı kullanıcı QR PNG ve iptal yapamamalı (403)
         self.assertEqual(c2.get(f"/qr/{rid}.png").status_code, 403)
         self.assertEqual(
             c2.post(f"/randevu_iptal/{rid}", headers={"Accept": "application/json"}).status_code,
             403,
         )
-        self.assertEqual(c2.post("/qr_onayla", json={"randevu_id": rid}).status_code, 403)
-        self.assertEqual(c2.post("/kapi_qr_okut", json={"qr": randevu["qr_icerik"]}).status_code, 403)
 
-        # Sahibi PNG QR alabilmeli ve /kapi_qr_okut ile onaylayabilmeli
+        # Sahibi PNG QR alabilmeli (onay testleri: test_entegrasyon.py)
         qr_img = c1.get(f"/qr/{rid}.png")
         self.assertEqual(qr_img.status_code, 200)
         self.assertEqual(qr_img.mimetype, "image/png")
-
-        # Randevu günler sonra olduğu için QR onayı henüz kapalı olmalı
-        self.app.config["QR_ERKEN_DAKIKA"] = 15
-        self.assertEqual(c1.post("/kapi_qr_okut", json={"qr": randevu["qr_icerik"]}).status_code, 409)
-        self.app.config["QR_ERKEN_DAKIKA"] = 60 * 24 * 30
-        checkin = c1.post("/kapi_qr_okut", json={"qr": randevu["qr_icerik"]})
-        self.assertEqual(checkin.status_code, 200)
-        self.assertEqual(checkin.get_json()["randevu"]["durum"], "AKTİF (QR ONAYLI)")
-
-        # Tekrar onay idempotent olmalı
-        self.assertEqual(c1.post("/qr_onayla", json={"randevu_id": rid}).status_code, 200)
 
         # /api/randevularim kota özetini de dönmeli
         mine = c1.get(f"/api/randevularim?tarih={tarih}").get_json()

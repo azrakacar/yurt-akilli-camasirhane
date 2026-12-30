@@ -355,28 +355,6 @@ def randevu_qr_onayla(db_path, randevu_id, user_id, now=None, erken_dakika=QR_ER
         conn.close()
 
 
-def kapi_randevusu_sec(conn, user_id, now=None, erken_dakika=QR_ERKEN_DAKIKA):
-    """Kapıdaki QR okutulunca hangi randevunun onaylanacağını seçer (yoksa 0).
-
-    Sıra: onay süresi açık olan, bugün onaylanmış olan, en yakın bekleyen randevu.
-    """
-    acilis_siniri = (_now(now) + timedelta(minutes=erken_dakika)).strftime("%Y-%m-%d %H:%M")
-    satir = conn.execute(
-        """
-        SELECT id FROM appointments
-        WHERE user_id = ? AND durum IN ('BEKLİYOR', 'AKTİF (QR ONAYLI)')
-        ORDER BY CASE
-            WHEN durum = 'BEKLİYOR' AND tarih || ' ' || saat <= ? THEN 0
-            WHEN durum = 'AKTİF (QR ONAYLI)' AND tarih = ? THEN 1
-            WHEN durum = 'BEKLİYOR' THEN 2
-            ELSE 3 END, tarih, saat, id
-        LIMIT 1
-        """,
-        (user_id, acilis_siniri, _now(now).strftime(DATE_FMT)),
-    ).fetchone()
-    return satir["id"] if satir else 0
-
-
 def gunluk_uygunluk_ve_yogunluk(conn, tarih_str, saat_str=None, now=None):
     """Seçilen tarih (ve opsiyonel saat) için 40 makinenin uygun/dolu durumunu hesaplar."""
     parse_tarih(tarih_str)

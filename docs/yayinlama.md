@@ -25,12 +25,6 @@ Uygulama Python (Flask) sunucusu ve kalıcı bir SQLite dosyası ister. GitHub P
 
 ## Yayından sonra
 
-Kapı QR'ını canlı adresle üretin:
-
-```powershell
-python kapi_qr_uret.py --adres https://KULLANICI_ADI.pythonanywhere.com
-```
-
 Kamera, makineleri gören bilgisayarda çalışmaya devam eder ve durumu siteye gönderir:
 
 ```powershell

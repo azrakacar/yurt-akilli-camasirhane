@@ -10,12 +10,12 @@ from db import get_db
 
 auth_bp = Blueprint("auth", __name__)
 
-DONUS_SURESI_SN = 600  # QR okuttuktan sonra bu süre içinde giriş yapan kişi onaya döner
+DONUS_SURESI_SN = 600  # QR okuttuktan sonra bu süre içinde giriş yapan yönetici onaya döner
 
 
-def donus_kaydet(ekran):
-    """QR bağlantısını saklar; giriş yapılınca aynı adrese dönülür."""
-    session["donus"] = {"yol": request.path, "ekran": ekran, "zaman": time.time()}
+def donus_kaydet():
+    """QR bağlantısını saklar; yönetici giriş yapınca aynı adrese dönülür."""
+    session["donus"] = {"yol": request.path, "zaman": time.time()}
 
 
 def donus_oku():
@@ -69,11 +69,7 @@ def login_required(view):
         if user is None:
             if wants_json():
                 return jsonify({"ok": False, "hata": "Bu işlem için giriş yapmalısınız."}), 401
-            if request.endpoint == "kapi_qr_okut":
-                donus_kaydet("ogrenci")
-                flash("Randevunu onaylamak için giriş yap.", "warning")
-            else:
-                flash("Bu sayfayı görüntülemek için önce giriş yapmalısınız.", "warning")
+            flash("Bu sayfayı görüntülemek için önce giriş yapmalısınız.", "warning")
             return redirect(url_for("index"))
 
         return view(*args, **kwargs)
@@ -180,7 +176,6 @@ def giris():
         return redirect(url_for("index"))
 
     # Session fixation riskini önlemek için önceki oturumu temizle
-    donus = donus_oku()
     session.clear()
     session["user_id"] = user["id"]
 
@@ -194,8 +189,6 @@ def giris():
     if wants_json():
         return jsonify({"ok": True, "mesaj": f"Hoş geldiniz, {user['ad_soyad']}.", "kullanici": kullanici_ozeti})
 
-    if donus and donus["ekran"] == "ogrenci":
-        return redirect(donus["yol"])
     flash(f"Hoş geldiniz, {user['ad_soyad']}.", "success")
     return redirect(url_for("index"))
 

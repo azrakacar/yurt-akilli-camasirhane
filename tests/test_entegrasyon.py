@@ -55,22 +55,32 @@ class QrAkisiTestleri(unittest.TestCase):
         finally:
             conn.close()
 
-    def kapi(self, istemci=None):
-        yanit = (istemci or self.ogrenci).get("/kapi_qr_okut", headers=HTML)
+    def qr_yolu(self, randevu_id):
+        with mock.patch("app.qrcode.make", side_effect=ValueError) as yapici, self.assertRaises(ValueError):
+            self.ogrenci.get(f"/qr/{randevu_id}.png")
+        return re.sub(r"^https?://[^/]+", "", yapici.call_args[0][0])
+
+    def yonetici(self):
+        istemci = self.app.test_client()
+        istemci.post("/yonetici/giris", data={"sifre": "gizli"})
+        return istemci
+
+    def okut(self, randevu_id):
+        yanit = self.yonetici().get(self.qr_yolu(randevu_id), headers=HTML)
         return yanit.status_code, yanit.get_data(as_text=True)
 
     def test_onay_ekrani_ve_tekrar_okutma(self):
         rid = self.randevu_ekle()
         for _ in range(2):   # Aynı QR ikinci kez okutulunca da onay görünür
-            kod, sayfa = self.kapi()
+            kod, sayfa = self.okut(rid)
             self.assertEqual(kod, 200)
-            self.assertIn("<h1>Randevu onaylandı</h1>", sayfa)
-            self.assertIn("Makine #7", sayfa)
+            for metin in ("<h1>Randevu onaylandı</h1>", "Makine #7", "Ayşe Yılmaz", "304"):
+                self.assertIn(metin, sayfa)
         self.assertEqual(self.durum(rid), "AKTİF (QR ONAYLI)")
 
     def test_erken_okutma_uyarisi(self):
         rid = self.randevu_ekle(saat="15:00")
-        kod, sayfa = self.kapi()
+        kod, sayfa = self.okut(rid)
         self.assertEqual(kod, 409)
         self.assertIn("<h1>Onaylanamadı</h1>", sayfa)
         self.assertIn("14:45", sayfa)
@@ -78,65 +88,36 @@ class QrAkisiTestleri(unittest.TestCase):
 
     def test_gec_okutma_uyarisi(self):
         rid = self.randevu_ekle(saat="09:00")
-        kod, sayfa = self.kapi()
-        self.assertEqual(kod, 404)
-        self.assertIn("randevun iptal oldu", sayfa)
+        kod, sayfa = self.okut(rid)
+        self.assertEqual(kod, 409)
+        self.assertIn("SÜRE DOLDU", sayfa)
         self.assertEqual(self.durum(rid), "İPTAL (SÜRE DOLDU)")
 
-    def test_onaylidan_sonra_acik_olan_sonraki_randevu_onaylanir(self):
-        ilk, ikinci = self.randevu_ekle(makine=7), self.randevu_ekle(makine=8)
-        self.kapi()
-        self.kapi()
-        self.assertEqual({self.durum(ilk), self.durum(ikinci)}, {"AKTİF (QR ONAYLI)"})
-
-    def test_giris_yapinca_onaya_donulur(self):
+    def test_yonetici_giris_yapinca_onaya_doner(self):
         rid = self.randevu_ekle()
         telefon = self.app.test_client()
-        self.assertEqual(self.kapi(telefon)[0], 302)
-        self.assertIn('data-ekran-ac="ogrenci"', telefon.get("/", headers=HTML).get_data(as_text=True))
-        yanit = telefon.post("/giris", data={"oda_no": "304", "sifre": "1234"}, headers=HTML, follow_redirects=True)
+        self.assertEqual(telefon.get(self.qr_yolu(rid), headers=HTML).status_code, 302)
+        self.assertEqual(self.durum(rid), "BEKLİYOR")
+        self.assertIn('data-ekran-ac="yonetici"', telefon.get("/", headers=HTML).get_data(as_text=True))
+        yanit = telefon.post("/yonetici/giris", data={"sifre": "gizli"}, headers=HTML, follow_redirects=True)
         self.assertIn("Randevu onaylandı", yanit.get_data(as_text=True))
         self.assertEqual(self.durum(rid), "AKTİF (QR ONAYLI)")
 
-    def qr_yolu(self, randevu_id):
-        with mock.patch("app.qrcode.make", side_effect=ValueError) as yapici, self.assertRaises(ValueError):
-            self.ogrenci.get(f"/qr/{randevu_id}.png")
-        return re.sub(r"^https?://[^/]+", "", yapici.call_args[0][0])
-
-    def test_gorevli_ogrencinin_qr_kodunu_okutur(self):
-        rid = self.randevu_ekle()
-        yol = self.qr_yolu(rid)
-        gorevli = self.app.test_client()
-        self.assertEqual(gorevli.get(yol, headers=HTML).status_code, 302)
-        self.assertEqual(self.durum(rid), "BEKLİYOR")
-        yanit = gorevli.post("/yonetici/giris", data={"sifre": "gizli"}, headers=HTML, follow_redirects=True)
-        sayfa = yanit.get_data(as_text=True)
-        self.assertIn("Randevu onaylandı", sayfa)
-        self.assertIn("Ayşe Yılmaz", sayfa)
-        self.assertEqual(self.durum(rid), "AKTİF (QR ONAYLI)")
-
-    def test_ogrenci_kendi_qr_kodunu_onaylayamaz_ve_sahte_kod_reddedilir(self):
+    def test_ogrenci_kendi_randevusunu_onaylayamaz(self):
         rid = self.randevu_ekle()
         self.assertEqual(self.ogrenci.get(self.qr_yolu(rid), headers=HTML).status_code, 302)
+        for yol in ("/qr_onayla", "/kapi_qr_okut"):   # Kaldırılan eski onay yolları
+            self.assertEqual(self.ogrenci.post(yol, json={"randevu_id": rid}).status_code, 404)
         self.assertEqual(self.durum(rid), "BEKLİYOR")
-        gorevli = self.app.test_client()
-        gorevli.post("/yonetici/giris", data={"sifre": "gizli"})
-        yanit = gorevli.get("/yonetici/qr/sahte", headers=HTML)
+
+    def test_sahte_kod_reddedilir(self):
+        yanit = self.yonetici().get("/yonetici/qr/sahte", headers=HTML)
         self.assertEqual(yanit.status_code, 400)
         self.assertIn("geçerli değil", yanit.get_data(as_text=True))
 
-    def test_baskasinin_randevu_bilgisi_gosterilmez(self):
-        rid = self.randevu_ekle()
-        baska = self.app.test_client()
-        baska.post("/kayit", json={"ad_soyad": "Zeynep Ak", "oda_no": "305", "sifre": "1234"})
-        baska.post("/giris", json={"oda_no": "305", "sifre": "1234"})
-        yanit = baska.get(f"/kapi_qr_okut?randevu_id={rid}", headers=HTML)
-        self.assertEqual(yanit.status_code, 403)
-        self.assertNotIn("Ayşe", yanit.get_data(as_text=True))
-
     def test_suresi_biten_onayli_randevu_tamamlanir(self):
         rid = self.randevu_ekle()
-        self.kapi()
+        self.okut(rid)
         conn = get_db(self.db)
         self.addCleanup(conn.close)
         services.suresi_dolan_randevulari_iptal_et(conn, now=SIMDI + timedelta(minutes=114))

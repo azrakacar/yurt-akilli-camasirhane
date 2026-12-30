@@ -125,7 +125,7 @@ function aktifRandevulariCiz() {
       const sayac = ogeYap("div", { sinif: "sayac" });
       sayac.dataset.randevu = r.id;
       kart.append(sayac,
-        ogeYap("p", { metin: `Geldiğinde kapıdaki QR kodu telefonunun kamerasıyla okut. Randevu saatinden sonra ${ONAY_SURESI_DK} dakika içinde okutmazsan randevu iptal olur.` }),
+        ogeYap("p", { metin: `Geldiğinde "QR kodum"a bas, kodu yöneticiye okut. Randevu saatinden sonra ${ONAY_SURESI_DK} dakika içinde okutulmazsa randevu iptal olur.` }),
         ogeYap("div", { sinif: "dugmeler" },
           ogeYap("button", { sinif: "qr-dugmesi", metin: "QR kodum", tikla: () => qrGoster(r) }),
           ogeYap("button", { sinif: "saydam", metin: "İptal et", tikla: () => iptalSor(r) })));

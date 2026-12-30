@@ -25,7 +25,7 @@ def yonetici_gerekli(view):
             if wants_json():
                 return jsonify({"ok": False, "hata": "Yönetici girişi gerekli."}), 401
             if request.endpoint == "yonetici.qr_oku":
-                donus_kaydet("yonetici")
+                donus_kaydet()
             flash("Bu sayfa için yönetici girişi yapmalısınız.", "warning")
             return redirect(url_for("index"))
         return view(*args, **kwargs)
@@ -47,7 +47,7 @@ def giris():
     donus = donus_oku()
     session.clear()
     session["yonetici"] = True
-    if donus and donus["ekran"] == "yonetici":
+    if donus:
         return redirect(donus["yol"])
     return redirect(url_for("yonetici.panel"))
 
@@ -62,14 +62,14 @@ def qr_baglantisi(randevu_id):
 
 
 def qr_sonucu(ok, mesaj, status_code, randevu_id=None):
-    """QR okutulduktan sonra çıkan tam ekran onay veya uyarı sayfası."""
+    """Yönetici QR okuttuktan sonra çıkan tam ekran onay veya uyarı sayfası."""
     randevu = None
     if randevu_id:
         conn = get_db(current_app.config["DB_NAME"])
         try:
             randevu = conn.execute(
                 """
-                SELECT a.user_id, a.tarih, a.saat, a.durum, m.ad AS makine_adi, u.ad_soyad, u.oda_no
+                SELECT a.tarih, a.saat, a.durum, m.ad AS makine_adi, u.ad_soyad, u.oda_no
                 FROM appointments a
                 JOIN machines m ON a.machine_id = m.id
                 JOIN users u ON a.user_id = u.id
@@ -79,16 +79,13 @@ def qr_sonucu(ok, mesaj, status_code, randevu_id=None):
             ).fetchone()
         finally:
             conn.close()
-        # Başkasının randevu bilgisi öğrenciye gösterilmez
-        if randevu and not session.get("yonetici") and randevu["user_id"] != session.get("user_id"):
-            randevu = None
     return render_template("qr_sonuc.html", ok=ok, mesaj=mesaj, randevu=randevu), status_code
 
 
 @yonetici_bp.route("/yonetici/qr/<kod>", methods=["GET"])
 @yonetici_gerekli
 def qr_oku(kod):
-    """Görevli, öğrencinin telefonundaki QR kodu okutunca randevuyu onaylar."""
+    """Yönetici, öğrencinin telefonundaki QR kodu okutunca randevuyu onaylar."""
     try:
         randevu_id = _qr_imzalayici().loads(kod)
     except BadSignature:

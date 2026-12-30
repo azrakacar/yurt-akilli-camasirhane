@@ -2,13 +2,12 @@
 
 Yurt öğrencilerinin çamaşır makinesi için randevu aldığı, geldiğini QR kodla onayladığı ve makinelerin doluluğunu canlı gördüğü web uygulaması. RYP335 Gönüllülük Çalışmaları dersi projesidir.
 
-**Canlı demo:** Henüz yayınlanmadı, yayınlanınca bağlantı buraya eklenecek.
+**Canlı demo:** <https://yurtcamasirhane.pythonanywhere.com>
 
 ## Özellikler
 
 - 40 makine için gün ve saat seçerek randevu alma ve iptal etme
-- Kapıdaki QR kodla onay ve tam ekran onay veya uyarı mesajı
-- Görevlinin, öğrencinin telefonundaki kişisel QR kodu okutarak onay verebilmesi
+- Öğrencinin ekranındaki kişisel QR kodu yöneticinin okutmasıyla onay, tam ekran onay veya uyarı mesajı
 - Randevu saatinden sonra 15 dakika içinde onaylanmayan randevunun iptal edilmesi
 - Kamera görüntüsünden makinenin boş mu, çalışıyor mu olduğunun belirlenmesi
 - Günün randevularını ve makine durumlarını gösteren yönetici paneli
@@ -48,11 +47,7 @@ $env:YONETICI_SIFRESI = "bir-sifre-belirle"
 
 Uygulama `http://127.0.0.1:5000` adresinde açılır. `YONETICI_SIFRESI` tanımlanmazsa yönetici girişi kapalı kalır.
 
-**Kapı QR'ı.** Bilgisayar ve telefon aynı Wi-Fi ağında olmalıdır. Komut `kapi_qr.png` dosyasını oluşturur:
-
-```powershell
-.\venv\Scripts\python.exe kapi_qr_uret.py
-```
+**QR onayını deneme.** Bilgisayar ve telefon aynı Wi-Fi ağında olmalı, siteye iki cihazdan da bilgisayarın ağ adresiyle (örneğin `http://192.168.1.25:5000`) girilmelidir. Öğrenci "QR kodum" düğmesine basar, yönetici girişi yapılmış telefon kodu kamerasıyla okutur.
 
 **Kamera denemesi.** Uygulama açıkken ikinci bir pencerede:
 
@@ -88,7 +83,6 @@ services.py             Randevu, kota, süre ve QR kuralları
 yonetici.py             Yönetici paneli ve QR sonuç ekranı
 db.py, config.py        Veritabanı ve ayarlar
 templates/, static/     Arayüz
-kapi_qr_uret.py         Kapı QR kodu üretimi
 kamera_izle.py          Kameradan doluluk takibi
 ornek_video_uret.py     Kamera denemesi için örnek video
 tests/                  Otomatik testler
@@ -126,17 +120,17 @@ Uç noktaların listesi: [API sözleşmesi](docs/api.md)
 
 ### Faz 4: QR ve görüntü işleme
 
-- [x] Kapı QR kodu üretimi
+- [x] Öğrenciye özel, imzalı QR kod
 - [x] Kameradan hareket algılama ve siteye bildirme
 - [x] Örnek videoyla deneme
-- [ ] Gerçek kamera ve basılı QR ile deneme
+- [ ] Gerçek kamera ve telefonla QR onayı denemesi
 
 ### Faz 5: Entegrasyon ve teslim
 
 - [x] Backend, arayüz ve kamera kodlarının birlikte çalıştırılması
 - [x] Entegrasyon testleri
-- [ ] Tüm dalların `main` ile birleştirilmesi
-- [ ] Sitenin yayınlanması
+- [x] Tüm dalların `main` ile birleştirilmesi
+- [x] Sitenin yayınlanması
 - [ ] Rapor ve görsellerin güncellenmesi
 - [ ] Sunum ve canlı gösterim provası
 
@@ -147,12 +141,11 @@ Uç noktaların listesi: [API sözleşmesi](docs/api.md)
 | 1. Temel sistem | Hesap, randevu ve kota kuralları | Tamamlandı |
 | 2. Arayüz ve QR | Telefonda kullanılabilen ekranlar, QR ile onay | Tamamlandı |
 | 3. Görüntü işleme | Makine durumunun kameradan alınması | Gerçek kamera denemesi bekliyor |
-| 4. Entegrasyon ve yayın | Tek `main` dalı ve canlı site | Sürüyor |
+| 4. Entegrasyon ve yayın | Tek `main` dalı ve canlı site | Tamamlandı |
 | 5. Teslim | Rapor, sunum ve canlı gösterim | Bekliyor |
 
 **Sonraki geliştirmeler**
 
 - Oda arkadaşlarının ayrı hesap açabilmesi
-- Kapıdaki QR'ın düzenli değişmesi (şu an sabit olduğu için adresi bilen öğrenci gelmeden de onaylayabilir)
 - Art arda hatalı şifre denemelerinin sınırlanması
 - Randevu yaklaşınca bildirim gönderilmesi

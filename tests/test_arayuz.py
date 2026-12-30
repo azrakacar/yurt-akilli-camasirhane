@@ -40,11 +40,6 @@ class ArayuzTestleri(unittest.TestCase):
         sayfa = self.istemci.get("/", headers=HTML).get_data(as_text=True)
         self.assertNotIn("<script>alert", sayfa)
 
-    def test_kapi_qr_sonucu_ekranda_gosterilir(self):
-        self.kayit_ve_giris()
-        sayfa = self.istemci.get("/kapi_qr_okut", headers=HTML, follow_redirects=True)
-        self.assertIn("Onaylanacak bekleyen randevu bulunamadı", sayfa.get_data(as_text=True))
-
     def test_statik_dosyalar_sunulur(self):
         for dosya in ("arayuz.css", "arayuz.js"):
             with self.istemci.get(f"/static/{dosya}") as yanit:

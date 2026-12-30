@@ -17,14 +17,12 @@ Başarılı JSON yanıtları `{"ok": true, ...}`, hatalı JSON yanıtları `{"ok
 | `POST` | `/randevu_al` | Korumalı | `{"machine_id":1,"tarih":"YYYY-AA-GG","saat":"11:00"}` | `201`: `randevu` (`qr_icerik` dahil); `400` / `401` / `409` |
 | `POST` | `/randevu_iptal` *(veya `/randevu_iptal/<id>`)* | Korumalı | `{"randevu_id":1}` *(veya URL path)* | `200`: `ok`, `mesaj`; `400` / `401` / `403` / `404` / `409` |
 | `GET` | `/qr/<id>.png` | Korumalı | path `randevu_id` | `200`: `image/png`; `401` / `403` / `404` / `500` |
-| `POST` | `/qr_onayla` | Korumalı | `{"randevu_id":1}` *(veya `RANDEVU_ID:1\|...`)* | `200`: `randevu`; `400` / `401` / `403` / `404` / `409` |
-| `GET/POST` | `/kapi_qr_okut` | Korumalı | opsiyonel `randevu_id` veya `qr` | `200`: `randevu`; `401` *(HTML `302` → `/`)* / `403` / `404` / `409` |
 | `POST` | `/yonetici/giris` | Açık | form `sifre` | HTML `302` → `/yonetici` |
 | `GET` | `/yonetici` | Yönetici | — | HTML yönetici paneli |
 | `GET` | `/yonetici/qr/<kod>` | Yönetici | öğrencinin QR kodundaki imzalı kod | HTML onay veya uyarı ekranı; `400` / `404` / `409` |
 | `GET` | `/api/yonetici/randevular` | Yönetici | query `tarih=YYYY-AA-GG` | `200`: `randevular[]`; `400` / `401` |
 | `POST` | `/api/kamera_guncelle` | Opsiyonel `X-API-Key` | `{"machine_id":40,"durum":"ÇALIŞIYOR"}` | `200`: `machine_id`, `yeni_durum`, `ad`; `400` / `401` / `404` |
 
-`/kapi_qr_okut` tarayıcıda açıldığında JSON yerine tam ekran onay veya uyarı sayfası (`templates/qr_sonuc.html`) gösterir.
+Randevuyu yalnızca yönetici onaylar: öğrencinin ekranındaki QR kod `/yonetici/qr/<kod>` adresini açar ve tam ekran onay veya uyarı sayfası (`templates/qr_sonuc.html`) gösterilir.
 
 `qr_icerik` alanının biçimi: `RANDEVU_ID:<id>|USER:<user_id>|MAKINE:<machine_id>|<YYYY-AA-GG HH:MM>`
