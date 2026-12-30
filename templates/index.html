@@ -152,6 +152,23 @@
   </div>
   <button class="ikincil genis" data-kapat>Kapat</button>
 </dialog>
+<dialog id="sure-penceresi">
+  <form id="sure-formu">
+    <h2>Makinede kaç dakika yazıyor?</h2>
+    <p class="soluk">Makinenin ekranındaki kalan süreyi yaz, geri sayım ona göre ayarlansın.</p>
+    <label>Kalan süre (dakika)<input id="sure-dakika" type="number" inputmode="numeric" min="1" max="{{ config.EN_UZUN_YIKAMA_DAKIKA }}" required></label>
+    <button class="ana">Kaydet</button>
+    <button type="button" class="ikincil genis" data-kapat>Vazgeç</button>
+  </form>
+</dialog>
+<dialog id="alarm-penceresi">
+  <div class="sonuc basarili" role="alert">
+    <div class="sonuc-simge"><svg><use href="#i-onay"/></svg></div>
+    <h2 id="alarm-baslik">Çamaşırın bitti</h2>
+    <p id="alarm-bilgi"></p>
+  </div>
+  <button class="ana" id="alarm-kapat">Alarmı kapat</button>
+</dialog>
 <dialog id="iptal-penceresi">
   <h2>Randevu iptal edilsin mi?</h2>
   <p id="iptal-bilgi" class="soluk"></p>
