@@ -15,6 +15,7 @@
   <symbol id="i-takvim" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
   <symbol id="i-makine" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM5 7h14M8 5h.01"/><circle cx="12" cy="14" r="4"/></symbol>
   <symbol id="i-kisi" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+  <symbol id="i-onay" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7.5"/></symbol>
   <symbol id="i-kalkan" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6zM9 12l2 2 4-4"/></symbol>
 </svg>
 
@@ -25,7 +26,7 @@
 {% endwith %}
 
 {% if not kullanici %}
-<main class="giris">
+<main class="giris" data-ekran-ac="{{ giris_ekrani }}">
   <div class="logo"><svg><use href="#i-makine"/></svg></div>
   <h1>Yurt Çamaşırhane</h1>
   <p class="soluk">Sıra beklemeden makineni ayırt</p>
@@ -135,9 +136,17 @@
 </nav>
 
 <dialog id="qr-penceresi">
-  <h2>Randevu QR kodun</h2>
-  <img id="qr-gorsel" alt="Randevu QR kodu" width="240" height="240">
-  <p id="qr-bilgi" class="soluk"></p>
+  <div id="qr-okutma">
+    <h2>Randevu QR kodun</h2>
+    <img id="qr-gorsel" alt="Randevu QR kodu" width="240" height="240">
+    <p id="qr-bilgi" class="soluk"></p>
+    <p class="soluk">Görevliye göster. Kod okutulunca onay burada görünür.</p>
+  </div>
+  <div id="qr-onaylandi" class="sonuc basarili" role="status" hidden>
+    <div class="sonuc-simge"><svg><use href="#i-onay"/></svg></div>
+    <h2>Randevun onaylandı</h2>
+    <p id="qr-onay-bilgi"></p>
+  </div>
   <button class="ikincil genis" data-kapat>Kapat</button>
 </dialog>
 <dialog id="iptal-penceresi">
