@@ -48,7 +48,7 @@ MIN_DAYS_BETWEEN_DATES = 2
 CHECKIN_TIMEOUT_MINUTES = 15
 RANDEVU_SURESI_DAKIKA = 120  # Onaylı randevu bu sürenin sonunda TAMAMLANDI olur
 # QR onayı randevu saatinden kaç dakika önce açılır (sunumda ortam değişkeniyle artırılabilir)
-QR_ERKEN_DAKIKA = int(os.environ.get("QR_ERKEN_DAKIKA", "15"))
+QR_ERKEN_DAKIKA = int(os.environ.get("QR_ERKEN_DAKIKA", "60"))
 
 VALID_APPOINTMENT_STATUSES = (
     "BEKLİYOR",

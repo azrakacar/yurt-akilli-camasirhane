@@ -19,7 +19,7 @@ Yurt öğrencilerinin çamaşır makinesi için randevu aldığı, geldiğini QR
 | Randevu saatleri | 09.00-21.00 arası, 2 saatte bir |
 | Kota | Ayda en fazla 4, günde en fazla 2 randevu |
 | Farklı günler arası | En az 2 gün |
-| QR onayı | Randevudan 15 dakika önce açılır, randevu saatinden 15 dakika sonra kapanır |
+| QR onayı | Randevudan 1 saat önce açılır, randevu saatinden 15 dakika sonra kapanır |
 | Hesap | Her oda numarasıyla bir hesap açılabilir |
 
 ## Kullanılan teknolojiler
@@ -67,7 +67,7 @@ Uygulama `http://127.0.0.1:5000` adresinde açılır. `YONETICI_SIFRESI` tanıml
 | Değişken | Görevi |
 |---|---|
 | `YONETICI_SIFRESI` | Yönetici girişinin şifresi |
-| `QR_ERKEN_DAKIKA` | QR onayının kaç dakika önce açılacağı (varsayılan 15). Sunumda artırılabilir |
+| `QR_ERKEN_DAKIKA` | QR onayının kaç dakika önce açılacağı (varsayılan 60). Sunumda artırılabilir |
 | `CAMERA_API_KEY` | Tanımlıysa kamera bildirimleri bu anahtarı ister |
 | `FLASK_SECRET_KEY` | Oturum anahtarı, yayında zorunlu |
 | `YAYIN_ORTAMI` | Yayında `1` yapılır, gizli anahtarları zorunlu kılar |

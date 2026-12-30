@@ -83,7 +83,7 @@ class QrAkisiTestleri(unittest.TestCase):
         kod, sayfa = self.okut(rid)
         self.assertEqual(kod, 409)
         self.assertIn("<h1>Onaylanamadı</h1>", sayfa)
-        self.assertIn("14:45", sayfa)
+        self.assertIn("14:00", sayfa)
         self.assertEqual(self.durum(rid), "BEKLİYOR")
 
     def test_gec_okutma_uyarisi(self):
