@@ -2,7 +2,7 @@
 
 Yurt öğrencilerinin çamaşır makinesi için randevu aldığı, geldiğini QR kodla onayladığı ve makinelerin doluluğunu canlı gördüğü web uygulaması. RYP335 Gönüllülük Çalışmaları dersi projesidir.
 
-**Canlı demo:** Henüz yayınlanmadı, yayınlanınca bağlantı buraya eklenecek.
+**Canlı demo:** <https://yurtcamasirhane.pythonanywhere.com>
 
 ## Özellikler
 
@@ -135,8 +135,8 @@ Uç noktaların listesi: [API sözleşmesi](docs/api.md)
 
 - [x] Backend, arayüz ve kamera kodlarının birlikte çalıştırılması
 - [x] Entegrasyon testleri
-- [ ] Tüm dalların `main` ile birleştirilmesi
-- [ ] Sitenin yayınlanması
+- [x] Tüm dalların `main` ile birleştirilmesi
+- [x] Sitenin yayınlanması
 - [ ] Rapor ve görsellerin güncellenmesi
 - [ ] Sunum ve canlı gösterim provası
 
@@ -147,7 +147,7 @@ Uç noktaların listesi: [API sözleşmesi](docs/api.md)
 | 1. Temel sistem | Hesap, randevu ve kota kuralları | Tamamlandı |
 | 2. Arayüz ve QR | Telefonda kullanılabilen ekranlar, QR ile onay | Tamamlandı |
 | 3. Görüntü işleme | Makine durumunun kameradan alınması | Gerçek kamera denemesi bekliyor |
-| 4. Entegrasyon ve yayın | Tek `main` dalı ve canlı site | Sürüyor |
+| 4. Entegrasyon ve yayın | Tek `main` dalı ve canlı site | Tamamlandı |
 | 5. Teslim | Rapor, sunum ve canlı gösterim | Bekliyor |
 
 **Sonraki geliştirmeler**
