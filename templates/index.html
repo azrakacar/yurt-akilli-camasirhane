@@ -50,14 +50,17 @@
     </div>
 
     <form id="form-giris" class="kart" action="{{ url_for('auth.giris') }}" method="post">
-      <label>Oda numarası<input name="oda_no" autocomplete="username" required></label>
+      <label>Ad soyad<input name="ad_soyad" autocomplete="username" required></label>
+      <label>Oda numarası<input name="oda_no" autocomplete="off" required></label>
       <label>Şifre<input name="sifre" type="password" autocomplete="current-password" required></label>
       <button class="ana">Giriş yap</button>
     </form>
 
     <form id="form-kayit" class="kart" action="{{ url_for('auth.kayit') }}" method="post" hidden>
-      <label>Ad soyad<input name="ad_soyad" autocomplete="name" required></label>
-      <label>Oda numarası<input name="oda_no" autocomplete="username" required></label>
+      <label>Ad soyad<input name="ad_soyad" autocomplete="username" required>
+        <small>Girişte de aynı adı yazacaksın</small></label>
+      <label>Oda numarası<input name="oda_no" autocomplete="off" required>
+        <small>Bir odadan en fazla {{ config.ODA_KISI_SINIRI }} kişi kayıt olabilir</small></label>
       <label>Şifre<input name="sifre" type="password" minlength="4" autocomplete="new-password" required>
         <small>En az 4 karakter</small></label>
       <button class="ana">Kayıt ol</button>
