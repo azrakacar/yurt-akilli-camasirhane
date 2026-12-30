@@ -11,8 +11,8 @@
 > **Takip Kuralı:** Bir görev tamamlandığında bu dosyadaki ilgili satır `[x]` yapılır ve kısa kanıt notuyla commit'lenir.
 
 - [x] Kapı QR üretim betiğinin (`kapi_qr_uret.py`, `/kapi_qr_okut` bağlantısı) eklenmesi (`origin/feature/opencv-qr`, commit `410ba25`).
-- [ ] OpenCV hareket algılama betiğinin (`kamera_ai.py`) eklenmesi ve `/api/kamera_guncelle` (`machine_id` JSON int `1–40`, `durum`: `BOŞ` | `ÇALIŞIYOR`) entegrasyonu.
-- [ ] `CAMERA_API_KEY` aktif edildiğinde `X-API-Key` başlık desteğinin kamera istemcisine eklenmesi.
+- [x] OpenCV hareket algılama betiğinin (`kamera_ai.py`) eklenmesi ve `/api/kamera_guncelle` (`machine_id` JSON int `1–40`, `durum`: `BOŞ` | `ÇALIŞIYOR`) entegrasyonu. (dosya adı `kamera_izle.py` oldu, commit `b0bddf1`)
+- [x] `CAMERA_API_KEY` aktif edildiğinde `X-API-Key` başlık desteğinin kamera istemcisine eklenmesi. (commit `b0bddf1`)
 - [ ] `feature/opencv-qr` dalının güncel `main` (`c5b367a`) ile eşitlenmesi ve PR açılması.
 - [ ] Gerçek kamera ve kapı QR ile uçtan uca check-in / canlı durum testi.
 
@@ -20,4 +20,4 @@
 
 ## Notlar (Son Salt-Okunur Denetim — `410ba25`)
 - `kapi_qr_uret.py`, backend'deki `/kapi_qr_okut` endpoint'iyle uyumlu çalışacak şekilde parametresiz URL üretiyor.
-- Oturumsuz tarayıcı taramasında `/kapi_qr_okut` şu an `/` giriş ekranına `302` yönlendirir; giriş sonrası check-in akışı Faz 3–5 entegrasyonunda doğrulanacaktır.
+- Oturumsuz taramada `/kapi_qr_okut` giriş ekranını açar; öğrenci 10 dakika içinde giriş yaparsa onay kendiliğinden tamamlanır (`tests/test_entegrasyon.py`).
