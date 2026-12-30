@@ -1,5 +1,9 @@
 venv/
+.venv/
 __pycache__/
 *.pyc
 camasirhane.db
 camasirhane.backup.db
+kapi_qr.png
+ornek_video.mp4
+bolgeler.json
