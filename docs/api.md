@@ -5,7 +5,7 @@ Başarılı JSON yanıtları `{"ok": true, ...}`, hatalı JSON yanıtları `{"ok
 | Yöntem | Uç Nokta | Yetki | Girdi / Payload | Başlıca Yanıt / Kodlar |
 | --- | --- | --- | --- | --- |
 | `POST` | `/kayit` | Açık | `{"ad_soyad":"...","oda_no":"304","sifre":"1234"}` *(min 4)* | `201`: `kullanici` (`sifre_hash` dönmez); `400` / `409` |
-| `POST` | `/giris` | Açık | `{"oda_no":"304","sifre":"1234"}` | `200`: `kullanici` (session cookie); `400` / `401` |
+| `POST` | `/giris` | Açık | `{"ad_soyad":"...","oda_no":"304","sifre":"1234"}` | `200`: `kullanici` (session cookie); `400` / `401` |
 | `GET/POST` | `/cikis` | Açık | — | `200`: `ok`, `mesaj` *(HTML `302` → `/`)* |
 | `GET` | `/api/ben` | Korumalı | — | `200`: `kullanici`; `401` |
 | `GET` | `/panel` | Korumalı | — | `200`: `kullanici`, `makine_sayisi` *(HTML `302` / JSON `401`)* |

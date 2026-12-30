@@ -53,7 +53,7 @@ Her bağlantıda `PRAGMA foreign_keys = ON;` aktif edilir. `isolation_level = No
 ### `users`
 - `id`: `INTEGER PRIMARY KEY AUTOINCREMENT`
 - `ad_soyad`: `TEXT NOT NULL`
-- `oda_no`: `TEXT UNIQUE NOT NULL`
+- `oda_no`: `TEXT NOT NULL` (oda başına en fazla 5 hesap)
 - `sifre_hash`: `TEXT NOT NULL` (PBKDF2/scrypt hash — düz metin şifre saklanmaz)
 - `kayit_tarihi`: `TEXT NOT NULL` (`YYYY-MM-DD HH:MM:SS`)
 
@@ -86,8 +86,8 @@ Tüm hesap uç noktaları hem **JSON** (`Content-Type: application/json`) hem de
 | `GET` | `/api/health` | Açık | Sistem durumu ve güncel `makine_sayisi` (`40`). |
 | `GET` | `/api/makineler` | Açık | 40 makinenin sıralı listesi (`id`, `ad`, `kamera_durumu`). |
 | `GET` | `/api/makineler/<id>` | Açık | Tekil makine detayı (bulunamazsa `404`). |
-| `POST` | `/kayit` | Açık | Yeni kullanıcı kaydı (`ad_soyad`, `oda_no`, min 4 karakter `sifre`). Mükerrer oda numarasında `409`. |
-| `POST` | `/giris` | Açık | Giriş (`oda_no`, `sifre`). Başarılıysa önce `session.clear()`, sonra `session["user_id"]`. Hatalı bilgide `401`. |
+| `POST` | `/kayit` | Açık | Yeni kullanıcı kaydı (`ad_soyad`, `oda_no`, min 4 karakter `sifre`). Odada 5 hesap varsa veya aynı ad kayıtlıysa `409`. |
+| `POST` | `/giris` | Açık | Giriş (`ad_soyad`, `oda_no`, `sifre`). Başarılıysa önce `session.clear()`, sonra `session["user_id"]`. Hatalı bilgide `401`. |
 | `GET/POST` | `/cikis` | Açık | Oturumu kapatır (`session.clear()`). |
 | `GET` | `/api/ben` | Korumalı | Oturumdaki kullanıcı bilgisi (`sifre_hash` dönmez). Oturum yoksa `401`. |
 | `GET` | `/panel` | Korumalı | Korumalı sayfa örneği. Oturumsuz HTML istekte `/` sayfasına yönlendirir, JSON istekte `401` döner. |
@@ -127,7 +127,7 @@ $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5000/kayit -ContentType "application/json" `
   -Body '{"ad_soyad":"Azra Kacar","oda_no":"304","sifre":"1234"}'
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5000/giris -ContentType "application/json" `
-  -WebSession $session -Body '{"oda_no":"304","sifre":"1234"}'
+  -WebSession $session -Body '{"ad_soyad":"Azra Kacar","oda_no":"304","sifre":"1234"}'
 Invoke-RestMethod -Uri http://127.0.0.1:5000/api/ben -WebSession $session
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5000/cikis -WebSession $session
 ```
