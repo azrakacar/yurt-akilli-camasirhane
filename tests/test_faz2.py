@@ -40,7 +40,7 @@ class Faz2TestCase(unittest.TestCase):
         )
         self.assertIn(reg.status_code, (201, 409))
         user_id = reg.get_json()["kullanici"]["id"] if reg.status_code == 201 else None
-        login = c.post("/giris", json={"oda_no": oda_no, "sifre": sifre})
+        login = c.post("/giris", json={"ad_soyad": ad_soyad, "oda_no": oda_no, "sifre": sifre})
         self.assertEqual(login.status_code, 200)
         return user_id or login.get_json()["kullanici"]["id"]
 

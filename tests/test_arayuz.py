@@ -22,7 +22,7 @@ class ArayuzTestleri(unittest.TestCase):
 
     def kayit_ve_giris(self, ad="Test Öğrenci"):
         self.istemci.post("/kayit", json={"ad_soyad": ad, "oda_no": "304", "sifre": "1234"})
-        self.istemci.post("/giris", json={"oda_no": "304", "sifre": "1234"})
+        self.istemci.post("/giris", json={"ad_soyad": ad, "oda_no": "304", "sifre": "1234"})
 
     def test_oturumsuz_giris_ekrani(self):
         sayfa = self.istemci.get("/", headers=HTML).get_data(as_text=True)
