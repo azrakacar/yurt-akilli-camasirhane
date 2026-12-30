@@ -1,14 +1,29 @@
-from datetime import datetime
 from functools import wraps
 import sqlite3
+import time
 
 from flask import Blueprint, current_app, flash, jsonify, redirect, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from config import MIN_PASSWORD_LENGTH
+from config import MIN_PASSWORD_LENGTH, simdi
 from db import get_db
 
 auth_bp = Blueprint("auth", __name__)
+
+DONUS_SURESI_SN = 600  # QR okuttuktan sonra bu süre içinde giriş yapan kişi onaya döner
+
+
+def donus_kaydet(ekran):
+    """QR bağlantısını saklar; giriş yapılınca aynı adrese dönülür."""
+    session["donus"] = {"yol": request.path, "ekran": ekran, "zaman": time.time()}
+
+
+def donus_oku():
+    """Süresi geçmemiş QR bağlantısını döndürür, yoksa None."""
+    donus = session.get("donus")
+    if donus and time.time() - donus["zaman"] < DONUS_SURESI_SN:
+        return donus
+    return None
 
 
 def wants_json():
@@ -54,7 +69,11 @@ def login_required(view):
         if user is None:
             if wants_json():
                 return jsonify({"ok": False, "hata": "Bu işlem için giriş yapmalısınız."}), 401
-            flash("Bu sayfayı görüntülemek için önce giriş yapmalısınız.", "warning")
+            if request.endpoint == "kapi_qr_okut":
+                donus_kaydet("ogrenci")
+                flash("Randevunu onaylamak için giriş yap.", "warning")
+            else:
+                flash("Bu sayfayı görüntülemek için önce giriş yapmalısınız.", "warning")
             return redirect(url_for("index"))
 
         return view(*args, **kwargs)
@@ -76,7 +95,7 @@ def kayit():
         flash(mesaj, "danger")
         return redirect(url_for("index"))
 
-    kayit_tarihi = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    kayit_tarihi = simdi().strftime("%Y-%m-%d %H:%M:%S")
     sifre_hash = generate_password_hash(sifre)
 
     conn = get_db(current_app.config["DB_NAME"])
@@ -161,6 +180,7 @@ def giris():
         return redirect(url_for("index"))
 
     # Session fixation riskini önlemek için önceki oturumu temizle
+    donus = donus_oku()
     session.clear()
     session["user_id"] = user["id"]
 
@@ -174,6 +194,8 @@ def giris():
     if wants_json():
         return jsonify({"ok": True, "mesaj": f"Hoş geldiniz, {user['ad_soyad']}.", "kullanici": kullanici_ozeti})
 
+    if donus and donus["ekran"] == "ogrenci":
+        return redirect(donus["yol"])
     flash(f"Hoş geldiniz, {user['ad_soyad']}.", "success")
     return redirect(url_for("index"))
 

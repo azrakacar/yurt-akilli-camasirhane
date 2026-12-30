@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Yönetici · Yurt Akıllı Çamaşırhane</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='arayuz.css') }}">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-takvim" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-saat" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-makine" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM5 7h14M8 5h.01"/><circle cx="12" cy="14" r="4"/></symbol>
+</svg>
+<div class="mesajlar"></div>
+
+<header class="ust">
+  <h1>Yönetici paneli</h1>
+  <p class="soluk">Yurt Çamaşırhane</p>
+</header>
+
+<main class="uygulama yonetici">
+  <section id="sekme-randevular">
+    <label>Tarih<input type="date" id="yonetici-tarih"></label>
+    <div class="ikili">
+      <div class="kart ozet"><span class="soluk">QR bekleyen</span><strong id="sayi-bekleyen">–</strong></div>
+      <div class="kart ozet"><span class="soluk">Onaylı</span><strong id="sayi-onayli">–</strong></div>
+    </div>
+    <h2>Randevular</h2>
+    <div id="randevu-listesi"></div>
+    <form action="{{ url_for('auth.cikis') }}" method="post"><button class="ikincil genis">Çıkış yap</button></form>
+  </section>
+
+  <section id="sekme-program" hidden>
+    <div class="baslik-satiri"><h2 id="program-baslik"></h2><span class="soluk" id="program-ozet"></span></div>
+    <div id="program"></div>
+  </section>
+
+  <section id="sekme-makineler" hidden>
+    <div class="ikili">
+      <div class="kart ozet"><span class="soluk">Boş makine</span><strong id="ozet-bos">–</strong>
+        <span class="soluk" id="ozet-calisan"></span></div>
+    </div>
+    <div class="baslik-satiri"><h2>Canlı makine durumu</h2><span class="soluk" id="son-guncelleme"></span></div>
+    <div class="secici" role="group" aria-label="Makine filtresi">
+      <button type="button" data-filtre="" aria-pressed="true">Tümü</button>
+      <button type="button" data-filtre="BOŞ" aria-pressed="false">Boş</button>
+      <button type="button" data-filtre="ÇALIŞIYOR" aria-pressed="false">Çalışıyor</button>
+    </div>
+    <div id="makine-izgarasi" class="izgara"></div>
+  </section>
+</main>
+
+<nav class="alt" aria-label="Yönetici menüsü">
+  <button data-sekme="randevular" aria-current="page"><svg><use href="#i-takvim"/></svg>Randevular</button>
+  <button data-sekme="program"><svg><use href="#i-saat"/></svg>Bugün gelecekler</button>
+  <button data-sekme="makineler"><svg><use href="#i-makine"/></svg>Makineler</button>
+</nav>
+<script src="{{ url_for('static', filename='arayuz.js') }}"></script>
+</body>
+</html>

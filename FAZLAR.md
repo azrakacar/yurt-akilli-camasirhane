@@ -10,7 +10,7 @@
 - **Makine sayısı:** Kodda `config.MACHINE_COUNT = 40` (`Makine #1` – `Makine #40`) sabit kalacak; ekip kararıyla değişene kadar değiştirilmeyecek.
 - **15 dakika kuralı:** Mevcut `BEGIN IMMEDIATE` / `15 dk` timeout mantığı korunuyor. Yapılandırılabilir tek yer: `config.py` (`CHECKIN_TIMEOUT_MINUTES = 15`) ve uygulama fonksiyonu `services.py` (`suresi_dolan_randevulari_iptal_et`).
 - **Oda numarası (`UNIQUE`):** `users.oda_no` üzerindeki `UNIQUE NOT NULL` kısıtı korunuyor (mükerrer kayıtta `409`). Aynı odadan birden fazla öğrencinin kayıt olabilmesi gerekirse ekip kararıyla oda arkadaşı politikası (ek ayırt edici alan veya bileşik anahtar) ayrıca tanımlanacaktır.
-- **Kapı QR'ı (`/kapi_qr_okut`):** `@login_required` davranışı korunuyor. Oturumsuz JSON/API isteği `401`, tarayıcı/HTML isteği `flash` + `/` (giriş ekranı) `302` yönlendirme döndürür. QR taraması sonrası öğrencinin önce giriş yapıp ardından check-in akışına dönmesi beklenir.
+- **Kapı QR'ı (`/kapi_qr_okut`):** `@login_required` davranışı korunuyor. Oturumsuz JSON/API isteği `401`, tarayıcı/HTML isteği `flash` + `/` (giriş ekranı) `302` yönlendirme döndürür. Öğrenci 10 dakika içinde giriş yaparsa onay ekranına kendiliğinden döner.
 
 ---
 
@@ -36,11 +36,6 @@
 - [x] `Faz 2.9` — Commit & push (`feature/backend-db`, `b0918d6`).
 - [x] `Faz 2.10` — Rabia (Frontend) ve Edanur (OpenCV/QR) için devir özeti teslimi.
 
-## Faz 3 — Frontend ve Arayüz (Rabia — `feature/frontend-ui`)
+## Faz 3, 4 ve 5
 
-- [ ] HTML5 + Bootstrap 5 ekranları ve backend endpoint entegrasyonu (bu dal kapsamı dışında).
-
-## Faz 4 — OpenCV, Kapı QR ve Final Dokümantasyon (Edanur / Ekip)
-
-- [ ] OpenCV kamera algılama betiği ve `/api/kamera_guncelle` entegrasyonu (bu dal kapsamı dışında).
-- [ ] Kapı QR üretim betiği (`kapi_qr_uret.py`) ve rapor/mockup/ER görsellerinin güncellenmesi (4. hafta).
+Güncel durum: [Faz 3](docs/faz-3-frontend-arayuz.md) · [Faz 4](docs/faz-4-opencv-ve-kapi-qr.md) · [Faz 5](docs/faz-5-entegrasyon-ve-final-rapor.md). Tüm fazların özeti [README](README.md#to-do-list) içindedir.

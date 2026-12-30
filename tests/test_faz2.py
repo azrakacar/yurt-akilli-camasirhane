@@ -220,8 +220,9 @@ class Faz2TestCase(unittest.TestCase):
         self.assertEqual(code, 201)
         rid = randevu["id"]
 
-        # 14. dakikada hala BEKLİYOR olmalı
-        t14 = t0 + timedelta(minutes=14)
+        # Süre randevu saatinde başlar: 11:14'te hala BEKLİYOR olmalı
+        randevu_saati = datetime(2026, 12, 26, 11, 0, 0)
+        t14 = randevu_saati + timedelta(minutes=14)
         conn = get_db(self.db_path)
         try:
             expired_14 = suresi_dolan_randevulari_iptal_et(conn, now=t14)
@@ -231,8 +232,8 @@ class Faz2TestCase(unittest.TestCase):
         self.assertEqual(expired_14, 0)
         self.assertEqual(durum_14, "BEKLİYOR")
 
-        # 15. dakikada İPTAL (SÜRE DOLDU) olmalı
-        t15 = t0 + timedelta(minutes=15)
+        # 11:15'te İPTAL (SÜRE DOLDU) olmalı
+        t15 = randevu_saati + timedelta(minutes=15)
         conn = get_db(self.db_path)
         try:
             expired_15 = suresi_dolan_randevulari_iptal_et(conn, now=t15)
@@ -247,12 +248,23 @@ class Faz2TestCase(unittest.TestCase):
         self.assertFalse(qr_ok)
         self.assertEqual(qr_code, 409)
 
-        # Süresi dolan slot başka kullanıcı tarafından hemen alınabilmeli
+        # Süresi dolan randevu slotu artık meşgul etmemeli
         ok_u2, _, c_u2, _ = randevu_olustur(
-            self.db_path, uid_2, 10, "2026-12-26", "11:00", now=t15
+            self.db_path, uid_2, 10, "2026-12-26", "11:00", now=t15, allow_past=True
         )
         self.assertTrue(ok_u2)
         self.assertEqual(c_u2, 201)
+
+    def test_qr_opens_15_minutes_before_appointment(self):
+        uid = self._register_and_login("303")
+        _, _, _, randevu = randevu_olustur(
+            self.db_path, uid, 11, "2026-12-26", "11:00", now=datetime(2026, 12, 25, 10, 0)
+        )
+        for saat, dakika, beklenen in ((10, 44, 409), (10, 45, 200)):
+            _, _, kod, _ = randevu_qr_onayla(
+                self.db_path, randevu["id"], uid, now=datetime(2026, 12, 26, saat, dakika), erken_dakika=15
+            )
+            self.assertEqual(kod, beklenen)
 
     def test_concurrent_booking_same_slot_begin_immediate(self):
         uid_1 = self._register_and_login("401")
@@ -355,6 +367,10 @@ class Faz2TestCase(unittest.TestCase):
         self.assertEqual(qr_img.status_code, 200)
         self.assertEqual(qr_img.mimetype, "image/png")
 
+        # Randevu günler sonra olduğu için QR onayı henüz kapalı olmalı
+        self.app.config["QR_ERKEN_DAKIKA"] = 15
+        self.assertEqual(c1.post("/kapi_qr_okut", json={"qr": randevu["qr_icerik"]}).status_code, 409)
+        self.app.config["QR_ERKEN_DAKIKA"] = 60 * 24 * 30
         checkin = c1.post("/kapi_qr_okut", json={"qr": randevu["qr_icerik"]})
         self.assertEqual(checkin.status_code, 200)
         self.assertEqual(checkin.get_json()["randevu"]["durum"], "AKTİF (QR ONAYLI)")

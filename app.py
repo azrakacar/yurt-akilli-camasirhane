@@ -1,4 +1,3 @@
-from datetime import datetime
 import hmac
 import io
 import os
@@ -16,12 +15,15 @@ from flask import (
     url_for,
 )
 
-from auth import auth_bp, get_current_user, login_required, wants_json
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from auth import auth_bp, donus_oku, get_current_user, login_required, wants_json
 import config
 from db import get_db, init_db
 from services import (
     gunluk_uygunluk_ve_yogunluk,
     kamera_durumu_guncelle,
+    kapi_randevusu_sec,
     kullanici_kota_ozeti,
     parse_randevu_id,
     parse_tarih,
@@ -31,6 +33,7 @@ from services import (
     randevu_qr_onayla,
     suresi_dolan_randevulari_iptal_et,
 )
+from yonetici import qr_baglantisi, qr_sonucu, yonetici_bp
 
 try:
     import qrcode
@@ -83,21 +86,30 @@ def create_app(test_config=None):
         SESSION_COOKIE_SAMESITE=config.SESSION_COOKIE_SAMESITE,
         ALLOW_PAST_BOOKING=config.ALLOW_PAST_BOOKING,
         CAMERA_API_KEY=config.CAMERA_API_KEY,
+        QR_ERKEN_DAKIKA=config.QR_ERKEN_DAKIKA,
     )
 
     if test_config:
         app.config.update(test_config)
 
+    if config.YAYIN_ORTAMI:
+        eksik = [ad for ad in ("FLASK_SECRET_KEY", "CAMERA_API_KEY", "YONETICI_SIFRESI") if not os.environ.get(ad)]
+        if eksik or app.config["SECRET_KEY"] == config.GELISTIRME_ANAHTARI:
+            raise RuntimeError(f"Yayın ortamında şu değişkenler tanımlanmalı: {', '.join(eksik) or 'FLASK_SECRET_KEY'}")
+        app.config["SESSION_COOKIE_SECURE"] = True
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+
     init_db(app.config["DB_NAME"], machine_count=app.config["MACHINE_COUNT"])
     app.register_blueprint(auth_bp)
+    app.register_blueprint(yonetici_bp)
 
     @app.route("/")
     def index():
-        secili_tarih = request.args.get("tarih", datetime.now().strftime("%Y-%m-%d")).strip()
+        secili_tarih = request.args.get("tarih", config.simdi().strftime("%Y-%m-%d")).strip()
         try:
             parse_tarih(secili_tarih)
         except ValueError:
-            secili_tarih = datetime.now().strftime("%Y-%m-%d")
+            secili_tarih = config.simdi().strftime("%Y-%m-%d")
 
         conn = get_db(current_app.config["DB_NAME"])
         try:
@@ -150,6 +162,7 @@ def create_app(test_config=None):
                 saat_sayilari=uygunluk["saat_sayilari"],
                 yogunluk_ozeti=uygunluk["yogunluk_ozeti"],
                 kota_ozeti=kota_ozeti,
+                giris_ekrani=(donus_oku() or {}).get("ekran", ""),
             )
 
         bos_sayisi = sum(1 for m in uygunluk["makineler"] if m["kamera_durumu"] == "BOŞ")
@@ -207,7 +220,7 @@ def create_app(test_config=None):
 
     @app.route("/api/dolu_saatler", methods=["GET"])
     def api_dolu_saatler():
-        tarih_str = request.args.get("tarih", datetime.now().strftime("%Y-%m-%d")).strip()
+        tarih_str = request.args.get("tarih", config.simdi().strftime("%Y-%m-%d")).strip()
         saat_str = request.args.get("saat", "").strip() or None
 
         try:
@@ -336,7 +349,8 @@ def create_app(test_config=None):
         if randevu["user_id"] != session["user_id"]:
             return jsonify({"ok": False, "hata": "Yetkisiz erişim."}), 403
 
-        img = qrcode.make(qr_icerigi_olustur(randevu))
+        # QR bir bağlantıdır: görevli telefonunun kamerasıyla okutup randevuyu onaylar
+        img = qrcode.make(qr_baglantisi(randevu_id))
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         buf.seek(0)
@@ -354,6 +368,7 @@ def create_app(test_config=None):
             db_path=current_app.config["DB_NAME"],
             randevu_id=randevu_id,
             user_id=session["user_id"],
+            erken_dakika=current_app.config["QR_ERKEN_DAKIKA"],
         )
         extra = {"randevu": randevu} if randevu else None
         return _response_or_redirect(ok, mesaj, status_code, extra=extra)
@@ -372,35 +387,37 @@ def create_app(test_config=None):
 
         if randevu_raw:
             randevu_id = parse_randevu_id(randevu_raw)
+            suresi_doldu = None
         else:
             conn = get_db(current_app.config["DB_NAME"])
             try:
                 _expire_and_commit(conn)
-                aktif_bekleyen = conn.execute(
-                    """
-                    SELECT id FROM appointments
-                    WHERE user_id = ? AND durum = 'BEKLİYOR'
-                    ORDER BY id DESC LIMIT 1
-                    """,
-                    (user_id,),
+                randevu_id = kapi_randevusu_sec(
+                    conn, user_id, erken_dakika=current_app.config["QR_ERKEN_DAKIKA"]
+                )
+                suresi_doldu = conn.execute(
+                    "SELECT 1 FROM appointments WHERE user_id = ? AND tarih = ? AND durum = 'İPTAL (SÜRE DOLDU)'",
+                    (user_id, config.simdi().strftime("%Y-%m-%d")),
                 ).fetchone()
             finally:
                 conn.close()
-            randevu_id = aktif_bekleyen["id"] if aktif_bekleyen else 0
 
         if randevu_id <= 0:
-            return _response_or_redirect(
-                False,
-                "Onaylanacak bekleyen randevu bulunamadı.",
-                404,
-                category="warning",
-            )
+            mesaj = "Onaylanacak bekleyen randevu bulunamadı."
+            if suresi_doldu:
+                mesaj = "Randevu saatinden sonra 15 dakika içinde QR okutulmadığı için randevun iptal oldu."
+            if wants_json():
+                return _response_or_redirect(False, mesaj, 404)
+            return qr_sonucu(False, mesaj, 404)
 
         ok, mesaj, status_code, randevu = randevu_qr_onayla(
             db_path=current_app.config["DB_NAME"],
             randevu_id=randevu_id,
             user_id=user_id,
+            erken_dakika=current_app.config["QR_ERKEN_DAKIKA"],
         )
+        if not wants_json():
+            return qr_sonucu(ok, mesaj, status_code, randevu_id)
         extra = {"randevu": randevu} if randevu else None
         return _response_or_redirect(ok, mesaj, status_code, extra=extra)
 
@@ -432,4 +449,4 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=os.environ.get("FLASK_DEBUG") == "1")
