@@ -16,7 +16,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ 'M5 12.5 10 17.5 19 7.5' if ok else 'M12 5v9M12 18.5v.01' }}"/></svg>
     </div>
     <h1>{{ "Randevu onaylandı" if ok else "Onaylanamadı" }}</h1>
-    <p>{{ "Makineyi kullanabilirsin." if ok and not session.yonetici else "Öğrenci makineyi kullanabilir." if ok else mesaj }}</p>
+    <p>{{ "Öğrenci makineyi kullanabilir." if ok else mesaj }}</p>
   </div>
   {% if randevu %}
   <div class="kart">
@@ -27,7 +27,7 @@
     <div class="bilgi-satiri"><span class="soluk">Oda</span><strong>{{ randevu.oda_no }}</strong></div>
   </div>
   {% endif %}
-  <a class="ana" href="{{ url_for('yonetici.panel') if session.yonetici else url_for('index') }}">Ana sayfaya dön</a>
+  <a class="ana" href="{{ url_for('yonetici.panel') }}">Yönetici paneline dön</a>
 </main>
 </body>
 </html>
