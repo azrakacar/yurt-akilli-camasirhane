@@ -1,11 +1,11 @@
 from functools import wraps
-import sqlite3
 import time
+import unicodedata
 
 from flask import Blueprint, current_app, flash, jsonify, redirect, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from config import MIN_PASSWORD_LENGTH, simdi
+from config import MIN_PASSWORD_LENGTH, ODA_KISI_SINIRI, simdi
 from db import get_db
 
 auth_bp = Blueprint("auth", __name__)
@@ -24,6 +24,20 @@ def donus_oku():
     if donus and time.time() - donus["zaman"] < DONUS_SURESI_SN:
         return donus
     return None
+
+
+def ad_anahtari(ad_soyad):
+    """Adları büyük/küçük harf, Türkçe karakter ve boşluk farkı olmadan karşılaştırmak için sadeleştirir."""
+    duz = unicodedata.normalize("NFKD", ad_soyad.replace("ı", "i"))
+    duz = "".join(harf for harf in duz if not unicodedata.combining(harf))
+    return " ".join(duz.casefold().split())
+
+
+def odadaki_kullanicilar(conn, oda_no):
+    return conn.execute(
+        "SELECT id, ad_soyad, oda_no, sifre_hash, kayit_tarihi FROM users WHERE oda_no = ?",
+        (oda_no,),
+    ).fetchall()
 
 
 def wants_json():
@@ -97,6 +111,18 @@ def kayit():
     conn = get_db(current_app.config["DB_NAME"])
     try:
         conn.execute("BEGIN IMMEDIATE;")
+        odadakiler = odadaki_kullanicilar(conn, oda_no)
+        mesaj = None
+        if any(ad_anahtari(k["ad_soyad"]) == ad_anahtari(ad_soyad) for k in odadakiler):
+            mesaj = "Bu odada bu adla bir hesap zaten var. Giriş yapmayı deneyin."
+        elif len(odadakiler) >= ODA_KISI_SINIRI:
+            mesaj = f"Bu odada {ODA_KISI_SINIRI} hesap var, yeni hesap açılamaz."
+        if mesaj:
+            conn.execute("ROLLBACK;")
+            if wants_json():
+                return jsonify({"ok": False, "hata": mesaj}), 409
+            flash(mesaj, "danger")
+            return redirect(url_for("index"))
         cur = conn.execute(
             """
             INSERT INTO users (ad_soyad, oda_no, sifre_hash, kayit_tarihi)
@@ -106,14 +132,6 @@ def kayit():
         )
         yeni_id = cur.lastrowid
         conn.execute("COMMIT;")
-    except sqlite3.IntegrityError:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK;")
-        mesaj = "Bu oda numarası zaten kayıtlı."
-        if wants_json():
-            return jsonify({"ok": False, "hata": mesaj}), 409
-        flash(mesaj, "danger")
-        return redirect(url_for("index"))
     except Exception as exc:
         if conn.in_transaction:
             conn.execute("ROLLBACK;")
@@ -149,11 +167,12 @@ def kayit():
 @auth_bp.route("/giris", methods=["POST"])
 def giris():
     veri = _extract_payload()
+    ad_soyad = str(veri.get("ad_soyad", "")).strip()
     oda_no = str(veri.get("oda_no", "")).strip()
     sifre = str(veri.get("sifre", "")).strip()
 
-    if not oda_no or not sifre:
-        mesaj = "Oda numarası ve şifre zorunludur."
+    if not ad_soyad or not oda_no or not sifre:
+        mesaj = "Ad soyad, oda numarası ve şifre zorunludur."
         if wants_json():
             return jsonify({"ok": False, "hata": mesaj}), 400
         flash(mesaj, "danger")
@@ -161,15 +180,15 @@ def giris():
 
     conn = get_db(current_app.config["DB_NAME"])
     try:
-        user = conn.execute(
-            "SELECT id, ad_soyad, oda_no, sifre_hash, kayit_tarihi FROM users WHERE oda_no = ?",
-            (oda_no,),
-        ).fetchone()
+        user = next(
+            (k for k in odadaki_kullanicilar(conn, oda_no) if ad_anahtari(k["ad_soyad"]) == ad_anahtari(ad_soyad)),
+            None,
+        )
     finally:
         conn.close()
 
     if not user or not check_password_hash(user["sifre_hash"], sifre):
-        mesaj = "Oda numarası veya şifre hatalı."
+        mesaj = "Ad soyad, oda numarası veya şifre hatalı."
         if wants_json():
             return jsonify({"ok": False, "hata": mesaj}), 401
         flash(mesaj, "danger")

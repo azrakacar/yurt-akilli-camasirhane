@@ -20,7 +20,7 @@ Yurt öğrencilerinin çamaşır makinesi için randevu aldığı, geldiğini QR
 | Kota | Ayda en fazla 4, günde en fazla 2 randevu |
 | Farklı günler arası | En az 2 gün |
 | QR onayı | Randevudan 1 saat önce açılır, randevu saatinden 15 dakika sonra kapanır |
-| Hesap | Her oda numarasıyla bir hesap açılabilir |
+| Hesap | Bir odadan en fazla 5 kişi, her biri kendi adı ve şifresiyle hesap açabilir |
 
 ## Kullanılan teknolojiler
 
@@ -146,6 +146,5 @@ Uç noktaların listesi: [API sözleşmesi](docs/api.md)
 
 **Sonraki geliştirmeler**
 
-- Oda arkadaşlarının ayrı hesap açabilmesi
 - Art arda hatalı şifre denemelerinin sınırlanması
 - Randevu yaklaşınca bildirim gönderilmesi

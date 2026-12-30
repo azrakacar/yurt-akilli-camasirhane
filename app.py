@@ -85,6 +85,7 @@ def create_app(test_config=None):
         ALLOW_PAST_BOOKING=config.ALLOW_PAST_BOOKING,
         CAMERA_API_KEY=config.CAMERA_API_KEY,
         QR_ERKEN_DAKIKA=config.QR_ERKEN_DAKIKA,
+        ODA_KISI_SINIRI=config.ODA_KISI_SINIRI,
     )
 
     if test_config:

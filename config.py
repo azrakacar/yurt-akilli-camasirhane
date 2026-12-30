@@ -46,6 +46,7 @@ DAILY_LIMIT = 2
 MONTHLY_LIMIT = 4
 MIN_DAYS_BETWEEN_DATES = 2
 CHECKIN_TIMEOUT_MINUTES = 15
+ODA_KISI_SINIRI = 5  # Aynı oda numarasıyla en fazla kaç hesap açılabilir
 RANDEVU_SURESI_DAKIKA = 120  # Onaylı randevu bu sürenin sonunda TAMAMLANDI olur
 # QR onayı randevu saatinden kaç dakika önce açılır (sunumda ortam değişkeniyle artırılabilir)
 QR_ERKEN_DAKIKA = int(os.environ.get("QR_ERKEN_DAKIKA", "60"))

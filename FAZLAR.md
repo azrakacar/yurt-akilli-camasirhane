@@ -9,7 +9,7 @@
 
 - **Makine sayısı:** Kodda `config.MACHINE_COUNT = 40` (`Makine #1` – `Makine #40`) sabit kalacak; ekip kararıyla değişene kadar değiştirilmeyecek.
 - **15 dakika kuralı:** Mevcut `BEGIN IMMEDIATE` / `15 dk` timeout mantığı korunuyor. Yapılandırılabilir tek yer: `config.py` (`CHECKIN_TIMEOUT_MINUTES = 15`) ve uygulama fonksiyonu `services.py` (`suresi_dolan_randevulari_iptal_et`).
-- **Oda numarası (`UNIQUE`):** `users.oda_no` üzerindeki `UNIQUE NOT NULL` kısıtı korunuyor (mükerrer kayıtta `409`). Aynı odadan birden fazla öğrencinin kayıt olabilmesi gerekirse ekip kararıyla oda arkadaşı politikası (ek ayırt edici alan veya bileşik anahtar) ayrıca tanımlanacaktır.
+- **Oda başına 5 hesap:** Aynı oda numarasıyla en fazla 5 kişi kayıt olabilir (`config.ODA_KISI_SINIRI`), altıncı kayıtta `409` döner. Girişte ad soyad, oda numarası ve şifre istenir. `users.oda_no` üzerindeki `UNIQUE` kısıtı ekip kararıyla kaldırıldı (30.12.2026); `init_db` eski veritabanını kayıtları koruyarak dönüştürür.
 - **QR onayı:** Randevuyu yalnızca yönetici, öğrencinin ekranındaki kişisel QR kodu okutarak onaylar. İlk tasarımdaki kapı QR'ı (`/kapi_qr_okut`) ve `/qr_onayla` ekip kararıyla kaldırıldı (30.12.2026). Yönetici giriş yapmamışsa giriş ekranı açılır, 10 dakika içinde girerse onay kendiliğinden tamamlanır.
 
 ---
