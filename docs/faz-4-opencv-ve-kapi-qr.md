@@ -13,7 +13,7 @@
 - [x] Kapı QR üretim betiğinin (`kapi_qr_uret.py`, `/kapi_qr_okut` bağlantısı) eklenmesi (`origin/feature/opencv-qr`, commit `410ba25`).
 - [x] OpenCV hareket algılama betiğinin (`kamera_ai.py`) eklenmesi ve `/api/kamera_guncelle` (`machine_id` JSON int `1–40`, `durum`: `BOŞ` | `ÇALIŞIYOR`) entegrasyonu. (dosya adı `kamera_izle.py` oldu, commit `b0bddf1`)
 - [x] `CAMERA_API_KEY` aktif edildiğinde `X-API-Key` başlık desteğinin kamera istemcisine eklenmesi. (commit `b0bddf1`)
-- [ ] `feature/opencv-qr` dalının güncel `main` (`c5b367a`) ile eşitlenmesi ve PR açılması.
+- [x] `feature/opencv-qr` dalının güncel `main` (`c5b367a`) ile eşitlenmesi ve PR açılması.
 - [ ] Gerçek kamera ve kapı QR ile uçtan uca check-in / canlı durum testi.
 
 ---
