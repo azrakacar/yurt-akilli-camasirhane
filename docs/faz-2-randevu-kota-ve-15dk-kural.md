@@ -16,12 +16,12 @@
 - [x] Seçili tarih/saat bazlı 40 makine uygunluk ve yoğunluk özeti (`GET /api/dolu_saatler`, `test_40_machine_availability_changes_by_date_and_hour` ok).
 - [x] `user_id` bazlı aylık 4 / günlük 2 / 2 gün ara kuralları ve geçmiş tarih/aynı gün geçmiş saat engeli (`test_user_quota_daily_monthly_and_two_day_gap`, `test_past_date_and_same_day_past_hour_blocked_with_config_toggle` ok).
 - [x] 15 dk zaman aşımı (`BEKLİYOR` → `İPTAL (SÜRE DOLDU)`) ve slotun yeniden açılması (`test_15_minute_timeout_transitions_to_expired_and_frees_slot` ok).
-- [x] Korumalı randevu, iptal ve QR uç noktaları (`/api/randevularim`, `/randevu_al`, `/randevu_iptal`, `/qr/<id>.png`, `/qr_onayla`, `/kapi_qr_okut`).
+- [x] Korumalı randevu, iptal ve QR uç noktaları (`/api/randevularim`, `/randevu_al`, `/randevu_iptal`, `/qr/<id>.png`).
 - [x] `/api/kamera_guncelle` (`machine_id` int `1..40`, `BOŞ`/`ÇALIŞIYOR`) ve opsiyonel `X-API-Key` doğrulaması (`hmac.compare_digest`, `test_camera_api_key_when_configured` ok).
 - [x] Tüm birim ve eşzamanlılık testleri (`.\venv\Scripts\python.exe -m unittest discover -s tests -v` → `14/14 OK`).
 - [x] Doküman/README senkronu (`b0918d6`, `5f1e6d3`, `5c1f71b`) ve PR #1 ile `main` merge (`c5b367a`).
 - [ ] Oda arkadaşı politikası kararı (`users.oda_no` şu an `UNIQUE NOT NULL`; aynı odadan birden fazla öğrenci gerekirse ekip kararıyla güncellenecek).
-- [ ] Kapı QR'ı (`/kapi_qr_okut`) oturumsuz tarama sonrası otomatik check-in dönüş akışı (şu an JSON `401` / HTML `/` sayfasına `302`; frontend entegrasyonunda ekipçe tamamlanacak).
+- [x] QR onayı yöneticiye verildi: `/qr_onayla` ve `/kapi_qr_okut` ekip kararıyla kaldırıldı, yerine `/yonetici/qr/<kod>` geldi (30.12.2026).
 
 ---
 
@@ -71,7 +71,7 @@
 - Süre sabiti: `config.py` → `CHECKIN_TIMEOUT_MINUTES = 15`
 - Uygulama fonksiyonu: `services.py` → `suresi_dolan_randevulari_iptal_et(conn, now=None, timeout_minutes=CHECKIN_TIMEOUT_MINUTES)`
 - Mantık: `WHERE durum = 'BEKLİYOR' AND olusturma_zamani <= (now - timeout_minutes)` kayıtlarını `'İPTAL (SÜRE DOLDU)'` yapar.
-- Tetiklendiği yerler: `/`, `/api/dolu_saatler`, `/api/randevularim`, `/qr/<id>.png`, `/kapi_qr_okut` (`_expire_and_commit` ile) ve `randevu_olustur`, `randevu_iptal_et`, `randevu_qr_onayla` (`BEGIN IMMEDIATE` içinde).
+- Tetiklendiği yerler: `/`, `/api/dolu_saatler`, `/api/randevularim`, `/qr/<id>.png` (`_expire_and_commit` ile) ve `randevu_olustur`, `randevu_iptal_et`, `randevu_qr_onayla` (`BEGIN IMMEDIATE` içinde).
 - Test edilebilirlik: `now` ve `timeout_minutes` parametreleri doğrudan enjekte edilebilir.
 
 ### Atomik Eşzamanlılık (`BEGIN IMMEDIATE`)
@@ -85,10 +85,7 @@
 
 1. **Makine sayısı:** Kodda `config.MACHINE_COUNT = 40` (`Makine #1` – `Makine #40`) sabit kalacaktır; ekip kararıyla değişene kadar bozulmaz.
 2. **Oda numarası (`UNIQUE`) ve oda arkadaşı politikası:** `users.oda_no` sütununda `UNIQUE NOT NULL` kısıtı korunmaktadır (mükerrer kayıtta `409`). Aynı odada kalan birden fazla öğrenci için ileride hesap açılması gerekirse, `oda_no` kısıtını bozmadan ekip kararıyla ek bir ayırt edici alan (ör. `ogrenci_no` veya `yatak_no`) planlanmalıdır.
-3. **Kapı QR'ı oturumsuz davranış (`/kapi_qr_okut`):** Endpoint `@login_required` ile korunur.
-   - JSON / `/api/` isteğinde (veya `Accept: application/json` gönderildiğinde): `401 {"ok": false, "hata": "Bu işlem için giriş yapmalısınız."}`.
-   - Tarayıcı / HTML isteğinde: `flash` uyarısıyla `/` (giriş) sayfasına `302` yönlendirme.
-   - Entegrasyon notu: Öğrenci kapı QR'ını okutmadan önce oturum açmış olmalı; aksi halde arayüz giriş sonrası tekrar `/kapi_qr_okut` akışına dönmelidir.
+3. **QR onayı:** Randevuyu yalnızca yönetici, öğrencinin ekranındaki kişisel QR kodu okutarak onaylar (`/yonetici/qr/<kod>`).
 4. **Kamera API anahtarı (`X-API-Key`):** `/api/kamera_guncelle` içinde `CAMERA_API_KEY` ortam değişkeni (veya `app.config["CAMERA_API_KEY"]`) tanımlıysa `X-API-Key` başlığı `hmac.compare_digest` ile doğrulanır; eksik/hatalı anahtarda `401` döner. Tanımlı değilse yerel geliştirme/OpenCV testleri doğrudan çalışır.
 
 ---
@@ -112,8 +109,6 @@ Genel yanıt kuralı: Başarılı JSON yanıtları `{"ok": true, "mesaj": ..., .
 | `POST` | `/randevu_al` | Korumalı | `machine_id` (1–40), `tarih`, `saat` | `201`: `ok`, `mesaj`, `randevu` (`...`, `qr_icerik`); `400` geçersiz/kota/geçmiş; `401` oturumsuz; `409` dolu slot |
 | `POST` | `/randevu_iptal` veya `/randevu_iptal/<id>` | Korumalı | `randevu_id` (body veya URL) | `200`: `ok`, `mesaj`; `400` geçersiz id; `401` oturumsuz; `403` yabancı; `404` yok; `409` `BEKLİYOR` değil |
 | `GET` | `/qr/<id>.png` | Korumalı | path `randevu_id` | `200`: `image/png`; `401` oturumsuz (JSON); `403` yabancı; `404` yok; `500` paket eksik |
-| `POST` | `/qr_onayla` | Korumalı | `randevu_id` (`12` veya `RANDEVU_ID:12\|...`) | `200`: `ok`, `mesaj`, `randevu` (idempotent); `400` geçersiz id; `401`; `403`; `404`; `409` süre dolmuş/iptal |
-| `GET/POST` | `/kapi_qr_okut` | Korumalı | opsiyonel `randevu_id` veya `qr` (query/form/JSON) | `200`: `ok`, `mesaj`, `randevu`; `401` oturumsuz (HTML `302`); `403`; `404` bekleyen yok; `409` süre dolmuş/iptal |
 | `POST` | `/api/kamera_guncelle` | Opsiyonel `X-API-Key` | JSON `machine_id` (int, 1–40), `durum` (`BOŞ` \| `ÇALIŞIYOR`) | `200`: `ok`, `machine_id`, `yeni_durum`, `ad`; `400` geçersiz tip/durum; `401` API key hatası; `404` makine yok |
 
 ---
