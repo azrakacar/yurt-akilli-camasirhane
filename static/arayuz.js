@@ -78,7 +78,8 @@ function girisEkraniniKur() {
   let ekran = null;
   try { ekran = sessionStorage.getItem("ekran"); } catch { /* depolama kapalı olabilir */ }
   const mesajVar = $(".mesajlar .success, .mesajlar .danger");
-  ekranAc(mesajVar && ekran ? ekran : "rol");
+  // QR okutup gelen kişiye doğrudan ilgili giriş formu açılır.
+  ekranAc($(".giris").dataset.ekranAc || (mesajVar && ekran ? ekran : "rol"));
 }
 
 /* ---------- Uygulama ---------- */
@@ -281,10 +282,23 @@ async function randevuAl() {
 
 /* ---------- Pencereler ---------- */
 
+let acikQr = null;   // QR penceresinde gösterilen randevu
+
 function qrGoster(randevu) {
+  acikQr = randevu.id;
+  $("#qr-okutma").hidden = false;
+  $("#qr-onaylandi").hidden = true;
   $("#qr-gorsel").src = `/qr/${randevu.id}.png`;
   $("#qr-bilgi").textContent = `${randevu.makine_adi} · ${okunurTarih(randevu.tarih)} · ${randevu.saat}`;
   $("#qr-penceresi").showModal();
+}
+
+function qrOnayiniGoster() {
+  const randevu = durum.randevular.find((r) => r.id === acikQr);
+  if (!$("#qr-penceresi").open || randevu?.durum !== "AKTİF (QR ONAYLI)") return;
+  $("#qr-onay-bilgi").textContent = `${randevu.makine_adi} · ${randevu.saat}`;
+  $("#qr-okutma").hidden = true;
+  $("#qr-onaylandi").hidden = false;
 }
 
 function iptalSor(randevu) {
@@ -313,6 +327,7 @@ async function kisiselYukle() {
   durum.kota = kisisel.kota;
   if (onceki !== JSON.stringify(durum.randevular) || !$("#aktif-randevu").children.length) aktifRandevulariCiz();
   hesabiCiz();
+  qrOnayiniGoster();
   yogunluguCiz(gun);
 }
 

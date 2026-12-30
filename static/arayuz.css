@@ -93,3 +93,20 @@ dialog::backdrop{background:#000a}dialog p{margin:0 0 14px}dialog img{max-width:
   .alt{left:50%;right:auto;width:420px;transform:translateX(-50%)}
   .mesajlar{left:50%;right:auto;width:396px;transform:translateX(-50%)}
 }
+
+/* QR onay ve uyarı ekranı */
+.sonuc{text-align:center}
+.sonuc-sayfasi{display:grid;align-content:center;min-height:100vh;max-width:420px;margin:auto;padding:24px 16px}
+.sonuc-sayfasi h1{font-size:28px;margin-bottom:8px}
+.sonuc-sayfasi .kart{margin:24px 0 14px}
+.sonuc-sayfasi a.ana{display:grid;place-items:center;text-decoration:none}
+.sonuc-simge{display:grid;place-items:center;width:112px;height:112px;margin:0 auto 20px;border-radius:50%;background:var(--sari-acik);color:var(--sari)}
+.sonuc-simge svg{width:60px;height:60px;stroke-width:2.4}
+.basarili .sonuc-simge{background:var(--yesil);color:#fff}
+.basarili h1,.basarili h2{color:var(--yesil)}
+.bilgi-satiri{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid var(--yuzey)}
+.bilgi-satiri:first-child{border-top:0}
+@media (prefers-reduced-motion:no-preference){
+  .basarili .sonuc-simge{animation:onay .35s ease-out}
+  @keyframes onay{from{transform:scale(.6);opacity:0}}
+}
