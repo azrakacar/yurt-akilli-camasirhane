@@ -10,6 +10,7 @@ Yurt öğrencilerinin çamaşır makinesi için randevu aldığı, geldiğini QR
 - Öğrencinin ekranındaki kişisel QR kodu yöneticinin okutmasıyla onay, tam ekran onay veya uyarı mesajı
 - Randevu saatinden sonra 15 dakika içinde onaylanmayan randevunun iptal edilmesi
 - Kamera görüntüsünden makinenin boş mu, çalışıyor mu olduğunun belirlenmesi
+- Kamera makinenin çalıştığını görünce öğrencinin ekranında bitişe geri sayım, süre dolunca alarm ve bildirim
 - Günün randevularını ve makine durumlarını gösteren yönetici paneli
 
 ### Kurallar
@@ -20,6 +21,7 @@ Yurt öğrencilerinin çamaşır makinesi için randevu aldığı, geldiğini QR
 | Kota | Ayda en fazla 4, günde en fazla 2 randevu |
 | Farklı günler arası | En az 2 gün |
 | QR onayı | Randevudan 1 saat önce açılır, randevu saatinden 15 dakika sonra kapanır |
+| Yıkama süresi | 60 dakikadan geri sayar, öğrenci makinede yazan süreyi girip düzeltebilir. Makine 5 dakika hareketsiz kalırsa bitti sayılır |
 | Hesap | Bir odadan en fazla 5 kişi, her biri kendi adı ve şifresiyle hesap açabilir |
 
 ## Kullanılan teknolojiler
@@ -123,6 +125,7 @@ Uç noktaların listesi: [API sözleşmesi](docs/api.md)
 - [x] Öğrenciye özel, imzalı QR kod
 - [x] Kameradan hareket algılama ve siteye bildirme
 - [x] Örnek videoyla deneme
+- [x] Yıkama geri sayımı ve bitiş alarmı
 - [ ] Gerçek kamera ve telefonla QR onayı denemesi
 
 ### Faz 5: Entegrasyon ve teslim
@@ -147,4 +150,4 @@ Uç noktaların listesi: [API sözleşmesi](docs/api.md)
 **Sonraki geliştirmeler**
 
 - Art arda hatalı şifre denemelerinin sınırlanması
-- Randevu yaklaşınca bildirim gönderilmesi
+- Randevu yaklaşınca ve sayfa kapalıyken de bildirim gönderilmesi

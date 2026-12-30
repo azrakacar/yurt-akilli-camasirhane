@@ -6,12 +6,16 @@ from config import (
     ALLOW_PAST_BOOKING,
     CHECKIN_TIMEOUT_MINUTES,
     DAILY_LIMIT,
+    EN_UZUN_YIKAMA_DAKIKA,
     MIN_DAYS_BETWEEN_DATES,
     MONTHLY_LIMIT,
     QR_ERKEN_DAKIKA,
     QUOTA_COUNTED_STATUSES,
     RANDEVU_SURESI_DAKIKA,
     VALID_MACHINE_STATUSES,
+    YIKAMA_DURMA_DAKIKA,
+    YIKAMA_GOSTERIM_DAKIKA,
+    YIKAMA_SURESI_DAKIKA,
     ZAMAN_DILIMLERI,
     simdi as turkiye_saati,
 )
@@ -336,6 +340,12 @@ def randevu_qr_onayla(db_path, randevu_id, user_id, now=None, erken_dakika=QR_ER
             "UPDATE appointments SET durum = 'AKTİF (QR ONAYLI)' WHERE id = ?",
             (randevu_id,),
         )
+        # Makine onaydan önce çalıştırıldıysa kamera yeni bildirim göndermez, sayım burada başlar
+        makine = conn.execute(
+            "SELECT kamera_durumu FROM machines WHERE id = ?", (randevu["machine_id"],)
+        ).fetchone()
+        if makine["kamera_durumu"] == "ÇALIŞIYOR" and randevu_zamani <= _now(now):
+            _yikamayi_guncelle(conn, randevu["machine_id"], "ÇALIŞIYOR", _now(now))
         guncel = conn.execute(
             "SELECT id, user_id, machine_id, tarih, saat, durum, olusturma_zamani FROM appointments WHERE id = ?",
             (randevu_id,),
@@ -445,7 +455,111 @@ def gunluk_uygunluk_ve_yogunluk(conn, tarih_str, saat_str=None, now=None):
     return sonuc
 
 
-def kamera_durumu_guncelle(db_path, machine_id, durum):
+def _zaman(metin):
+    return datetime.strptime(metin, DATETIME_FMT) if metin else None
+
+
+def _yikamayi_baslat(conn, randevu_id, simdi, dakika=YIKAMA_SURESI_DAKIKA):
+    conn.execute(
+        "UPDATE appointments SET yikama_baslangic = ?, yikama_bitis = ?, yikama_durma = NULL WHERE id = ?",
+        (simdi.strftime(DATETIME_FMT), (simdi + timedelta(minutes=dakika)).strftime(DATETIME_FMT), randevu_id),
+    )
+
+
+def _yikamayi_guncelle(conn, machine_id, durum, simdi):
+    """Kamera bildirimine göre makineyi kullanan öğrencinin geri sayımını başlatır veya durdurur."""
+    son = conn.execute(
+        """
+        SELECT id, yikama_bitis, yikama_durma FROM appointments
+        WHERE machine_id = ? AND yikama_baslangic IS NOT NULL
+        ORDER BY yikama_baslangic DESC LIMIT 1
+        """,
+        (machine_id,),
+    ).fetchone()
+
+    if durum == "BOŞ":
+        if son and son["yikama_durma"] is None:
+            conn.execute(
+                "UPDATE appointments SET yikama_durma = ? WHERE id = ?", (simdi.strftime(DATETIME_FMT), son["id"])
+            )
+        return
+
+    # Saati gelmiş onaylı randevu, yoksa QR onayı açılmış ilk randevu
+    aday = conn.execute(
+        """
+        SELECT id FROM appointments
+        WHERE machine_id = ? AND durum = 'AKTİF (QR ONAYLI)' AND tarih || ' ' || saat <= ?
+        ORDER BY tarih || ' ' || saat <= ? DESC, tarih, saat LIMIT 1
+        """,
+        (
+            machine_id,
+            (simdi + timedelta(minutes=RANDEVU_SURESI_DAKIKA)).strftime("%Y-%m-%d %H:%M"),
+            simdi.strftime("%Y-%m-%d %H:%M"),
+        ),
+    ).fetchone()
+
+    if son:
+        durma = _zaman(son["yikama_durma"])
+        suruyor = durma is None or simdi < durma + timedelta(minutes=YIKAMA_DURMA_DAKIKA)
+        baskasi = aday is not None and aday["id"] != son["id"]
+        if suruyor and not (baskasi and simdi >= _zaman(son["yikama_bitis"])):
+            # Program arasındaki kısa duraklama: aynı yıkama devam ediyor
+            conn.execute("UPDATE appointments SET yikama_durma = NULL WHERE id = ?", (son["id"],))
+            return
+    if aday:
+        _yikamayi_baslat(conn, aday["id"], simdi)
+
+
+def yikama_bilgisi(randevu, now=None):
+    """Öğrenci ekranındaki geri sayım: başlangıç, bitiş ve makinenin durup durmadığı. Yıkama yoksa None."""
+    if not randevu["yikama_baslangic"]:
+        return None
+    bitis, durma = _zaman(randevu["yikama_bitis"]), _zaman(randevu["yikama_durma"])
+    if durma:
+        bitis = min(bitis, durma + timedelta(minutes=YIKAMA_DURMA_DAKIKA))
+    if _now(now) >= bitis + timedelta(minutes=YIKAMA_GOSTERIM_DAKIKA):
+        return None
+    return {
+        "baslangic": _zaman(randevu["yikama_baslangic"]).isoformat(),
+        "bitis": bitis.isoformat(),
+        "durdu": durma is not None,
+    }
+
+
+def yikama_suresi_ayarla(db_path, randevu_id, user_id, dakika, now=None):
+    """Öğrenci makinenin ekranında yazan kalan süreyi girince bitiş saatini düzeltir."""
+    if not isinstance(dakika, int) or isinstance(dakika, bool) or not 1 <= dakika <= EN_UZUN_YIKAMA_DAKIKA:
+        return False, f"Kalan süre 1 ile {EN_UZUN_YIKAMA_DAKIKA} dakika arasında olmalı.", 400
+    simdi = _now(now)
+    conn = get_db(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE;")
+        randevu = conn.execute("SELECT * FROM appointments WHERE id = ?", (randevu_id,)).fetchone()
+        hata = None
+        if not randevu:
+            hata = "Randevu bulunamadı.", 404
+        elif randevu["user_id"] != user_id:
+            hata = "Bu randevu için yetkiniz yok.", 403
+        else:
+            yikama = yikama_bilgisi(randevu, now=simdi)
+            if yikama is None or datetime.fromisoformat(yikama["bitis"]) <= simdi:
+                hata = "Bu randevuda süren bir yıkama yok.", 409
+        if hata:
+            conn.execute("ROLLBACK;")
+            return False, *hata
+        bitis = simdi + timedelta(minutes=dakika)
+        conn.execute(
+            "UPDATE appointments SET yikama_bitis = ? WHERE id = ?", (bitis.strftime(DATETIME_FMT), randevu_id)
+        )
+        conn.execute("COMMIT;")
+        return True, f"Bitiş saati {bitis:%H:%M} olarak ayarlandı.", 200
+    finally:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK;")
+        conn.close()
+
+
+def kamera_durumu_guncelle(db_path, machine_id, durum, now=None):
     """OpenCV/kamera API kontratı için makine durumunu (BOŞ/ÇALIŞIYOR) günceller."""
     if not isinstance(machine_id, int) or isinstance(machine_id, bool) or machine_id <= 0:
         return False, "Geçersiz machine_id.", 400, None
@@ -468,6 +582,7 @@ def kamera_durumu_guncelle(db_path, machine_id, durum):
             "UPDATE machines SET kamera_durumu = ? WHERE id = ?",
             (durum, machine_id),
         )
+        _yikamayi_guncelle(conn, machine_id, durum, _now(now))
         conn.execute("COMMIT;")
         return (
             True,

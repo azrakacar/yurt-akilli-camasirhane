@@ -110,6 +110,12 @@ def init_db(db_path=None, machine_count=MACHINE_COUNT):
             """
         )
 
+        # Kameranın başlattığı geri sayım (eski veritabanlarına sonradan eklenir)
+        sutunlar = {s["name"] for s in conn.execute("PRAGMA table_info(appointments);")}
+        for sutun in ("yikama_baslangic", "yikama_bitis", "yikama_durma"):
+            if sutun not in sutunlar:
+                conn.execute(f"ALTER TABLE appointments ADD COLUMN {sutun} TEXT;")
+
         conn.execute(
             """
             CREATE UNIQUE INDEX IF NOT EXISTS idx_active_slot
