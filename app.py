@@ -23,17 +23,15 @@ from db import get_db, init_db
 from services import (
     gunluk_uygunluk_ve_yogunluk,
     kamera_durumu_guncelle,
-    kapi_randevusu_sec,
     kullanici_kota_ozeti,
     parse_randevu_id,
     parse_tarih,
     qr_icerigi_olustur,
     randevu_iptal_et,
     randevu_olustur,
-    randevu_qr_onayla,
     suresi_dolan_randevulari_iptal_et,
 )
-from yonetici import qr_baglantisi, qr_sonucu, yonetici_bp
+from yonetici import qr_baglantisi, yonetici_bp
 
 try:
     import qrcode
@@ -162,7 +160,7 @@ def create_app(test_config=None):
                 saat_sayilari=uygunluk["saat_sayilari"],
                 yogunluk_ozeti=uygunluk["yogunluk_ozeti"],
                 kota_ozeti=kota_ozeti,
-                giris_ekrani=(donus_oku() or {}).get("ekran", ""),
+                giris_ekrani="yonetici" if donus_oku() else "",
             )
 
         bos_sayisi = sum(1 for m in uygunluk["makineler"] if m["kamera_durumu"] == "BOŞ")
@@ -349,77 +347,12 @@ def create_app(test_config=None):
         if randevu["user_id"] != session["user_id"]:
             return jsonify({"ok": False, "hata": "Yetkisiz erişim."}), 403
 
-        # QR bir bağlantıdır: görevli telefonunun kamerasıyla okutup randevuyu onaylar
+        # QR bir bağlantıdır: yönetici telefonunun kamerasıyla okutup randevuyu onaylar
         img = qrcode.make(qr_baglantisi(randevu_id))
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         buf.seek(0)
         return send_file(buf, mimetype="image/png")
-
-    @app.route("/qr_onayla", methods=["POST"])
-    @login_required
-    def qr_onayla():
-        veri = _extract_payload()
-        randevu_id = parse_randevu_id(veri.get("randevu_id"))
-        if randevu_id <= 0:
-            return _response_or_redirect(False, "Geçersiz randevu kimliği.", 400)
-
-        ok, mesaj, status_code, randevu = randevu_qr_onayla(
-            db_path=current_app.config["DB_NAME"],
-            randevu_id=randevu_id,
-            user_id=session["user_id"],
-            erken_dakika=current_app.config["QR_ERKEN_DAKIKA"],
-        )
-        extra = {"randevu": randevu} if randevu else None
-        return _response_or_redirect(ok, mesaj, status_code, extra=extra)
-
-    @app.route("/kapi_qr_okut", methods=["GET", "POST"])
-    @login_required
-    def kapi_qr_okut():
-        veri = _extract_payload() if request.method == "POST" else {}
-        randevu_raw = (
-            request.args.get("randevu_id")
-            or request.args.get("qr")
-            or veri.get("randevu_id")
-            or veri.get("qr")
-        )
-        user_id = session["user_id"]
-
-        if randevu_raw:
-            randevu_id = parse_randevu_id(randevu_raw)
-            suresi_doldu = None
-        else:
-            conn = get_db(current_app.config["DB_NAME"])
-            try:
-                _expire_and_commit(conn)
-                randevu_id = kapi_randevusu_sec(
-                    conn, user_id, erken_dakika=current_app.config["QR_ERKEN_DAKIKA"]
-                )
-                suresi_doldu = conn.execute(
-                    "SELECT 1 FROM appointments WHERE user_id = ? AND tarih = ? AND durum = 'İPTAL (SÜRE DOLDU)'",
-                    (user_id, config.simdi().strftime("%Y-%m-%d")),
-                ).fetchone()
-            finally:
-                conn.close()
-
-        if randevu_id <= 0:
-            mesaj = "Onaylanacak bekleyen randevu bulunamadı."
-            if suresi_doldu:
-                mesaj = "Randevu saatinden sonra 15 dakika içinde QR okutulmadığı için randevun iptal oldu."
-            if wants_json():
-                return _response_or_redirect(False, mesaj, 404)
-            return qr_sonucu(False, mesaj, 404)
-
-        ok, mesaj, status_code, randevu = randevu_qr_onayla(
-            db_path=current_app.config["DB_NAME"],
-            randevu_id=randevu_id,
-            user_id=user_id,
-            erken_dakika=current_app.config["QR_ERKEN_DAKIKA"],
-        )
-        if not wants_json():
-            return qr_sonucu(ok, mesaj, status_code, randevu_id)
-        extra = {"randevu": randevu} if randevu else None
-        return _response_or_redirect(ok, mesaj, status_code, extra=extra)
 
     @app.route("/api/kamera_guncelle", methods=["POST"])
     def kamera_guncelle():
