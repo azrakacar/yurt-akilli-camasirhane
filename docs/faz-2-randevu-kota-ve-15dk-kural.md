@@ -6,6 +6,25 @@
 
 ---
 
+## Faz 2 To-Do Listesi
+
+> **Takip Kuralı:** Bir görev tamamlandığında bu dosyadaki ilgili satır `[x]` yapılır ve kısa kanıt notuyla commit'lenir.
+
+- [x] `config.py` merkezi sabitleri: `MACHINE_COUNT = 40`, `ZAMAN_DILIMLERI`, `ALLOW_PAST_BOOKING = False`, `DAILY_LIMIT = 2`, `MONTHLY_LIMIT = 4`, `MIN_DAYS_BETWEEN_DATES = 2`, `CHECKIN_TIMEOUT_MINUTES = 15`, opsiyonel `CAMERA_API_KEY`.
+- [x] `services.py` iş kuralları: `zaman_uygun_mu`, `suresi_dolan_randevulari_iptal_et`, `kota_ve_cakisma_kontrol`, `kullanici_kota_ozeti`, `gunluk_uygunluk_ve_yogunluk`.
+- [x] `BEGIN IMMEDIATE` + `idx_active_slot` atomik eşzamanlılık kilidi (`test_concurrent_booking_same_slot_begin_immediate` ve `test_concurrent_daily_quota_same_user` ok).
+- [x] Seçili tarih/saat bazlı 40 makine uygunluk ve yoğunluk özeti (`GET /api/dolu_saatler`, `test_40_machine_availability_changes_by_date_and_hour` ok).
+- [x] `user_id` bazlı aylık 4 / günlük 2 / 2 gün ara kuralları ve geçmiş tarih/aynı gün geçmiş saat engeli (`test_user_quota_daily_monthly_and_two_day_gap`, `test_past_date_and_same_day_past_hour_blocked_with_config_toggle` ok).
+- [x] 15 dk zaman aşımı (`BEKLİYOR` → `İPTAL (SÜRE DOLDU)`) ve slotun yeniden açılması (`test_15_minute_timeout_transitions_to_expired_and_frees_slot` ok).
+- [x] Korumalı randevu, iptal ve QR uç noktaları (`/api/randevularim`, `/randevu_al`, `/randevu_iptal`, `/qr/<id>.png`, `/qr_onayla`, `/kapi_qr_okut`).
+- [x] `/api/kamera_guncelle` (`machine_id` int `1..40`, `BOŞ`/`ÇALIŞIYOR`) ve opsiyonel `X-API-Key` doğrulaması (`hmac.compare_digest`, `test_camera_api_key_when_configured` ok).
+- [x] Tüm birim ve eşzamanlılık testleri (`.\venv\Scripts\python.exe -m unittest discover -s tests -v` → `14/14 OK`).
+- [x] Doküman/README senkronu (`b0918d6`, `5f1e6d3`, `5c1f71b`) ve PR #1 ile `main` merge (`c5b367a`).
+- [ ] Oda arkadaşı politikası kararı (`users.oda_no` şu an `UNIQUE NOT NULL`; aynı odadan birden fazla öğrenci gerekirse ekip kararıyla güncellenecek).
+- [ ] Kapı QR'ı (`/kapi_qr_okut`) oturumsuz tarama sonrası otomatik check-in dönüş akışı (şu an JSON `401` / HTML `/` sayfasına `302`; frontend entegrasyonunda ekipçe tamamlanacak).
+
+---
+
 ## 1. Dosya Yapısı (Faz 1 + Faz 2)
 
 | Dosya | Görev |
